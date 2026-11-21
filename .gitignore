@@ -1,5 +1,5 @@
 .quarto/
-*_files/
+*_files/*
 *.html
 .Rhistory
 .RData
