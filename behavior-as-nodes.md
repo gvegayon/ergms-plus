@@ -23,12 +23,18 @@ We impose these restrictions with offset terms whose coefficient is
 vertex sends a tie \[see the chapter “Using constraints in ERGMs” in
 *Applied Network Science with R*\].
 
+Fitting these models takes a few minutes, so we save each fitted model
+to the `results/` folder. When re-rendering, a model is loaded from
+there if its file exists, and fitted (and saved) otherwise. The files
+are not tied to the code, so after changing a model or its data, delete
+the corresponding file (or the whole folder) to refit it.
+
 The model has the following terms:
 
 | Term | What it captures |
 |:---|:---|
 | `edges` | Baseline density of the friendship network |
-| `mutual` | Reciprocity of friendship (only person-person dyads can be mutual) |
+| `nodematch("group")` | Gender homophily in friendship (a person and a behavior never match) |
 | `nodeifactor("type")` | Baseline prevalence of smoking and drinking (people as reference) |
 | `nodemix("group")` | Gender differences in smoking and drinking (males as reference) |
 | `F(~ostar(2), ~nodeicov("is_behavior"))` | Co-occurrence: people who both smoke and drink |
@@ -43,6 +49,61 @@ set.seed(3312)
 
 n_people <- 300
 n        <- n_people + 2
+
+# Loads results/<name>.rds if it exists; otherwise evaluates `expr` (for
+# example, an ergm() call) and saves the result there.
+fit_or_load <- function(name, expr) {
+  path <- file.path("results", paste0(name, ".rds"))
+  if (file.exists(path))
+    return(readRDS(path))
+
+  ans <- expr
+  dir.create("results", showWarnings = FALSE)
+  saveRDS(ans, path)
+  ans
+}
+
+# Labels for the ERGM tables. Terms that mean the same thing in the directed
+# and undirected models share a label, so they share a row.
+coef_labels <- list(
+  "edges"                              = "Edges",
+  "nodematch.group"                    = "Gender homophily",
+  "nodeifactor.type.smoking"           = "Smoking",
+  "nodefactor.type.smoking"            = "Smoking",
+  "nodeifactor.type.drinking"          = "Drinking",
+  "nodefactor.type.drinking"           = "Drinking",
+  "mix.group.female.smoking"           = "Female × smoking",
+  "mix.group.female.drinking"          = "Female × drinking",
+  "mix.group.drinking.female"          = "Female × drinking",
+  "F(nodeicov(\"is_behavior\"))~ostar2" = "Co-occurrence",
+  "Sum~cooccurrence"                   = "Co-occurrence",
+  "Sum~exposure.smoking"               = "Exposure: smoking",
+  "Sum~exposure.drinking"              = "Exposure: drinking",
+  "Sum~nonmatch.smoking"               = "Non-match: smoking",
+  "Sum~nonmatch.drinking"              = "Non-match: drinking"
+)
+
+# Tabulates one or more ergm fits as a markdown table with texreg. Offsets are
+# left out because they are not in `coef_labels`.
+ergm_table <- function(models, ...) {
+  tab <- texreg::matrixreg(
+    models,
+    custom.coef.map = coef_labels,
+    star.symbol     = "\\*",
+    output.type     = "ascii",
+    trim            = TRUE,
+    single.row      = TRUE,
+    ...
+  )
+  colnames(tab) <- tab[1, ]
+  knitr::kable(
+    tab[-1, ],
+    caption = paste(
+      "Standard errors in parentheses.",
+      "\\*\\*\\* p < 0.001; \\*\\* p < 0.01; \\* p < 0.05."
+    )
+  )
+}
 ```
 
 The first 300 vertices are people; vertex 301 is `smoking` and vertex
@@ -72,6 +133,13 @@ table(net %v% "group")
            1      164      136        1 
 
 ## Specifying the terms
+
+### Gender homophily
+
+`nodematch("group")` counts the ties between vertices with the same
+`group`. A person and a behavior never share a `group`, and behaviors
+cannot send ties, so the term counts only friendships between people of
+the same gender.
 
 ### Baseline behavior prevalence
 
@@ -123,7 +191,7 @@ ties sent by each behavior vertex. Fixing both coefficients at `-Inf`
 rules them out.
 
 ``` r
-model <- ~ edges + mutual +
+model <- ~ edges + nodematch("group") +
   nodeifactor("type", levels = c("smoking", "drinking")) +
   nodemix("group", levels2 = mix_cells) +
   F(~ostar(2), ~nodeicov("is_behavior")) +
@@ -132,8 +200,8 @@ model <- ~ edges + mutual +
 
 ## Simulating data
 
-We choose parameters that give a sparse friendship network with some
-reciprocity, a smoking prevalence of about 20% among males, a drinking
+We choose parameters that give a sparse friendship network with gender
+homophily, a smoking prevalence of about 20% among males, a drinking
 prevalence of about 45% among males, lower rates among females, and a
 positive association between smoking and drinking. The coefficients
 follow the order of the statistics in `summary()` (note that `nodemix`
@@ -143,7 +211,7 @@ names are for our reference, so we drop them before simulating.
 ``` r
 true_coef <- c(
   edges                    = -4.6,
-  mutual                   = 2.0,
+  nodematch.gender         = 0.8,
   nodeifactor.smoking      = 2.7,
   nodeifactor.drinking     = 4.1,
   mix.female.drinking      = -0.6,
@@ -163,14 +231,14 @@ net_sim <- simulate(
 summary(update(model, net_sim ~ .))
 ```
 
-                                edges                            mutual 
-                                 1097                                38 
+                                edges                   nodematch.group 
+                                 1631                              1018 
              nodeifactor.type.smoking         nodeifactor.type.drinking 
-                                   51                               101 
+                                   45                               106 
             mix.group.female.drinking          mix.group.female.smoking 
-                                   48                                22 
+                                   47                                22 
     F(nodeicov("is_behavior"))~ostar2  offset(nodeofactor.type.smoking) 
-                                   34                                 0 
+                                   27                                 0 
     offset(nodeofactor.type.drinking) 
                                     0 
 
@@ -190,27 +258,45 @@ aggregate(
 ```
 
       gender    smokes    drinks       both
-    1 female 0.1341463 0.2926829 0.07926829
-    2   male 0.2132353 0.3897059 0.15441176
+    1 female 0.1341463 0.2865854 0.05487805
+    2   male 0.1691176 0.4338235 0.13235294
+
+Behaviors are not people, so in the plot we drop the two behavior
+vertices and show each person’s behaviors through the shape of their
+vertex. The `vertex.sides` and `vertex.rot` arguments of
+`plot.network()` draw each vertex as a regular polygon with the given
+number of sides, rotated by the given angle in degrees.
 
 ``` r
-vcol <- ifelse(
-  net_sim %v% "type" != "person",
-  "tomato",
-  ifelse(net_sim %v% "group" == "female", "steelblue", "gold")
+friendship <- get.inducedSubgraph(net_sim, 1:n_people)
+
+# 1 = neither, 2 = smokes only, 3 = drinks only, 4 = both
+behavior <- 1 + smokes + 2 * drinks
+shapes   <- data.frame(
+  label = c("Neither", "Smokes", "Drinks", "Smokes and drinks"),
+  sides = c(4, 3, 3, 4),
+  rot   = c(45, 90, 270, 0),
+  pch   = c(22, 24, 25, 23)
 )
+
+vcol <- ifelse(gender == "female", "steelblue", "gold")
+
 plot(
-  net_sim,
+  friendship,
   vertex.col    = vcol,
-  vertex.cex    = ifelse(net_sim %v% "type" == "person", 1, 3),
+  vertex.sides  = shapes$sides[behavior],
+  vertex.rot    = shapes$rot[behavior],
+  vertex.cex    = 1.2,
   edge.col      = adjustcolor("gray40", alpha.f = 0.3),
   arrowhead.cex = 0.5
 )
 legend(
   "topleft",
-  legend = c("Female", "Male", "Behavior"),
-  pch    = 21,
-  pt.bg  = c("steelblue", "gold", "tomato"),
+  legend = c("Female", "Male", shapes$label),
+  pch    = c(16, 16, shapes$pch),
+  col    = c("steelblue", "gold", rep("black", 4)),
+  pt.bg  = "gray80",
+  pt.cex = 1.3,
   bty    = "n"
 )
 ```
@@ -222,53 +308,33 @@ legend(
 We fit the model on the simulated network, fixing the offsets at `-Inf`.
 
 ``` r
-fit <- ergm(
-  update(model, net_sim ~ .),
-  offset.coef = c(-Inf, -Inf),
-  control     = control.ergm(seed = 8812)
+fit <- fit_or_load(
+  "fit1",
+  ergm(
+    update(model, net_sim ~ .),
+    offset.coef = c(-Inf, -Inf),
+    control     = control.ergm(seed = 8812)
+  )
 )
 
-summary(fit)
+ergm_table(fit, custom.model.names = "Model 1")
 ```
 
-    Call:
-    ergm(formula = update(model, net_sim ~ .), offset.coef = c(-Inf, 
-        -Inf), control = control.ergm(seed = 8812))
+|                   | Model 1             |
+|:------------------|:--------------------|
+| Edges             | -4.56 (0.05) \*\*\* |
+| Gender homophily  | 0.79 (0.06) \*\*\*  |
+| Smoking           | 2.31 (0.31) \*\*\*  |
+| Drinking          | 4.10 (0.20) \*\*\*  |
+| Female × smoking  | -0.08 (0.33)        |
+| Female × drinking | -0.64 (0.24) \*\*   |
+| Co-occurrence     | 1.19 (0.34) \*\*\*  |
+| AIC               | 15510.66            |
+| BIC               | 15576.58            |
+| Log Likelihood    | -7748.33            |
 
-    Monte Carlo Maximum Likelihood Results:
-
-                                      Estimate Std. Error MCMC %  z value Pr(>|z|)
-    edges                             -4.61599    0.03387      0 -136.299   <1e-04
-    mutual                             2.17847    0.17382      0   12.533   <1e-04
-    nodeifactor.type.smoking           2.49618    0.30452      0    8.197   <1e-04
-    nodeifactor.type.drinking          3.79813    0.20205      0   18.798   <1e-04
-    mix.group.female.drinking         -0.32224    0.26790      0   -1.203    0.229
-    mix.group.female.smoking          -0.45587    0.32686      0   -1.395    0.163
-    F(nodeicov("is_behavior"))~ostar2  1.64991    0.33197      0    4.970   <1e-04
-    offset(nodeofactor.type.smoking)      -Inf    0.00000      0     -Inf   <1e-04
-    offset(nodeofactor.type.drinking)     -Inf    0.00000      0     -Inf   <1e-04
-                                         
-    edges                             ***
-    mutual                            ***
-    nodeifactor.type.smoking          ***
-    nodeifactor.type.drinking         ***
-    mix.group.female.drinking            
-    mix.group.female.smoking             
-    F(nodeicov("is_behavior"))~ostar2 ***
-    offset(nodeofactor.type.smoking)  ***
-    offset(nodeofactor.type.drinking) ***
-    ---
-    Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-
-         Null Deviance: 126017  on 90902  degrees of freedom
-     Residual Deviance:  11017  on 90893  degrees of freedom
-     
-    AIC: 11031  BIC: 11097  (Smaller is better. MC Std. Err. = 0.9825)
-
-     The following terms are fixed by offset and are not estimated:
-       `offset(nodeofactor.type.smoking)`, 
-        `offset(nodeofactor.type.drinking)` 
-     
+Standard errors in parentheses. \*\*\* p \< 0.001; \*\* p \< 0.01; \* p
+\< 0.05.
 
 Comparing the estimates with the true values:
 
@@ -283,13 +349,13 @@ data.frame(
 ```
 
                                       true estimate   se
-    edges                             -4.6    -4.62 0.03
-    mutual                             2.0     2.18 0.17
-    nodeifactor.type.smoking           2.7     2.50 0.30
-    nodeifactor.type.drinking          4.1     3.80 0.20
-    mix.group.female.drinking         -0.6    -0.32 0.27
-    mix.group.female.smoking          -0.8    -0.46 0.33
-    F(nodeicov("is_behavior"))~ostar2  1.2     1.65 0.33
+    edges                             -4.6    -4.56 0.05
+    nodematch.group                    0.8     0.79 0.06
+    nodeifactor.type.smoking           2.7     2.31 0.31
+    nodeifactor.type.drinking          4.1     4.10 0.20
+    mix.group.female.drinking         -0.6    -0.64 0.24
+    mix.group.female.smoking          -0.8    -0.08 0.33
+    F(nodeicov("is_behavior"))~ostar2  1.2     1.19 0.34
     offset(nodeofactor.type.smoking)  -Inf     -Inf 0.00
     offset(nodeofactor.type.drinking) -Inf     -Inf 0.00
 
@@ -323,13 +389,13 @@ gof_fit
     Goodness-of-fit for model statistics 
 
                                        obs  min    mean  max MC p-value
-    edges                             1097 1029 1099.96 1173       0.96
-    mutual                              38   25   38.50   56       1.00
-    nodeifactor.type.smoking            51   38   50.30   63       0.86
-    nodeifactor.type.drinking          101   83  102.80  126       0.90
-    mix.group.female.drinking           48   34   49.32   63       0.90
-    mix.group.female.smoking            22   13   22.28   28       1.00
-    F(nodeicov("is_behavior"))~ostar2   34   24   34.17   45       1.00
+    edges                             1631 1538 1632.54 1725       0.96
+    nodematch.group                   1018  921 1014.61 1070       1.00
+    nodeifactor.type.smoking            45   34   45.12   60       1.00
+    nodeifactor.type.drinking          106   86  107.96  129       0.78
+    mix.group.female.drinking           47   33   49.88   65       0.70
+    mix.group.female.smoking            22   15   24.28   35       0.80
+    F(nodeicov("is_behavior"))~ostar2   27   18   26.98   37       1.00
 
 Simulations from the fitted model respect the constraint:
 
@@ -352,10 +418,10 @@ $$
 \theta_{\text{co}}\, y_{ib'},
 $$
 
-where $b$ is one behavior and $b'$ is the other. The `mutual` term never
-enters this expression because behaviors cannot reciprocate. The
-co-occurrence coefficient $\theta_{\text{co}}$ is the log odds ratio of
-engaging in one behavior given the other.
+where $b$ is one behavior and $b'$ is the other. The `nodematch` term
+never enters this expression because a person and a behavior never share
+a `group`. The co-occurrence coefficient $\theta_{\text{co}}$ is the log
+odds ratio of engaging in one behavior given the other.
 
 ## Model 2: peer exposure
 
@@ -383,13 +449,9 @@ mutual friends twice.
 
 In an undirected network, $y_{ij} = y_{ji}$, and the problem disappears.
 Model 2 therefore treats friendship and behavior ties as undirected.
-This changes the model in two ways:
-
-- `mutual` no longer exists; the friendship part of the model is
-  `edges`.
-- Ties have no direction, so we cannot forbid behaviors from “sending”
-  ties. Instead, we forbid the only tie that makes no sense, the one
-  between `smoking` and `drinking`.
+Ties have no direction, so we cannot forbid behaviors from “sending”
+ties. Instead, we forbid the only tie that makes no sense, the one
+between `smoking` and `drinking`.
 
 ### Which configuration captures exposure?
 
@@ -422,7 +484,7 @@ c(
 ```
 
     twopath_to_drinking   exposure_drinking 
-                    314                  94 
+                    516                 186 
 
 ### Building the terms
 
@@ -452,11 +514,12 @@ centered on a behavior (two people who smoke). We remove them by
 subtracting the 2-stars on the network of smoking ties and on the
 network of drinking ties, which leaves the number of people who do both.
 
-The rest carries over: `nodefactor()` replaces `nodeifactor()` for the
-baseline prevalences, and `nodemix()` on an undirected network uses the
-symmetric mixing matrix, so we keep the same `female`-by-behavior cells.
-The constraint is an offset on the `drinking`-`smoking` cell of the
-`type` mixing matrix.
+The rest carries over: `nodematch("group")` still counts friendships
+between people of the same gender, `nodefactor()` replaces
+`nodeifactor()` for the baseline prevalences, and `nodemix()` on an
+undirected network uses the symmetric mixing matrix, so we keep the same
+`female`-by-behavior cells. The constraint is an offset on the
+`drinking`-`smoking` cell of the `type` mixing matrix.
 
 ``` r
 unet <- network.initialize(n, directed = FALSE)
@@ -483,7 +546,7 @@ behav_cell
     smoking     FALSE  FALSE   FALSE
 
 ``` r
-model2 <- ~ edges +
+model2 <- ~ edges + nodematch("group") +
   nodefactor("type", levels = c("smoking", "drinking")) +
   nodemix("group", levels2 = mix_cells) +
   Sum(
@@ -513,10 +576,11 @@ model2 <- ~ edges +
 
 ### Simulating and fitting
 
-We simulate a network from model 2. With `edges = -4.1`, people have
-about five friends. The exposure coefficients are 0.3, so each friend
-who drinks multiplies the odds of drinking by about 1.35. Since exposure
-pushes prevalence up, the behavior intercepts are lower than in model 1.
+We simulate a network from model 2. With `edges = -4.6` and gender
+homophily of 0.8, people have about five friends. The exposure
+coefficients are 0.3, so each friend who drinks multiplies the odds of
+drinking by about 1.35. Since exposure pushes prevalence up, the
+behavior intercepts are lower than in model 1.
 
 Exposure terms create a feedback loop: more adopters mean more exposure,
 which means more adopters, and every shared behavior also makes
@@ -527,9 +591,10 @@ below that point.
 
 ``` r
 true_coef2 <- c(
-  edges                = -4.1,
-  nodefactor.smoking   = 2.1,
-  nodefactor.drinking  = 2.9,
+  edges                = -4.6,
+  nodematch.gender     = 0.8,
+  nodefactor.smoking   = 2.6,
+  nodefactor.drinking  = 3.4,
   mix.drinking.female  = -0.6,
   mix.female.smoking   = -0.8,
   cooccurrence         = 1.2,
@@ -548,16 +613,16 @@ unet_sim <- simulate(
 summary(update(model2, unet_sim ~ .))
 ```
 
-                                edges           nodefactor.type.smoking 
-                                  922                                42 
-             nodefactor.type.drinking         mix.group.drinking.female 
-                                  111                                48 
-             mix.group.female.smoking                  Sum~cooccurrence 
-                                   14                                28 
-                 Sum~exposure.smoking             Sum~exposure.drinking 
-                                   21                               131 
-    offset(mix.type.drinking.smoking) 
-                                    0 
+                                edges                   nodematch.group 
+                                  919                               526 
+              nodefactor.type.smoking          nodefactor.type.drinking 
+                                   60                               102 
+            mix.group.drinking.female          mix.group.female.smoking 
+                                   43                                24 
+                     Sum~cooccurrence              Sum~exposure.smoking 
+                                   33                                45 
+                Sum~exposure.drinking offset(mix.type.drinking.smoking) 
+                                  109                                 0 
 
 As a sanity check, the statistics match a direct computation from the
 adjacency matrix, and the exposure statistic is the sum of the exposures
@@ -581,7 +646,7 @@ c(
 ```
 
          cooccurrence  exposure.smoking exposure.drinking 
-                   28                21               131 
+                   33                45               109 
 
 (Each friendship between two smokers is counted once from each end,
 hence the division by two.) Prevalence by number of friends who engage
@@ -596,10 +661,10 @@ data.frame(
 ```
 
       exposure smoking_rate drinking_rate
-    1        0    0.1167883     0.2653061
-    2        1    0.1120690     0.2608696
-    3        2    0.3333333     0.4189189
-    4        3    0.1764706     0.4537037
+    1        0    0.1182796     0.1886792
+    2        1    0.1916667     0.3037975
+    3        2    0.2500000     0.3956044
+    4        3    0.3870968     0.4155844
 
 Network size matters for estimation. With 100 people, a small simulation
 study of this design failed to converge on several simulated networks,
@@ -610,54 +675,37 @@ methods converged on every simulated network and agreed closely, so we
 use the default method.
 
 ``` r
-fit2 <- ergm(
-  update(model2, unet_sim ~ .),
-  offset.coef = -Inf,
-  control     = control.ergm(seed = 4421)
+fit2 <- fit_or_load(
+  "fit2",
+  ergm(
+    update(model2, unet_sim ~ .),
+    offset.coef = -Inf,
+    control     = control.ergm(seed = 4421)
+  )
 )
 ```
 
 ``` r
-summary(fit2)
+ergm_table(fit2, custom.model.names = "Model 2")
 ```
 
-    Call:
-    ergm(formula = update(model2, unet_sim ~ .), offset.coef = -Inf, 
-        control = control.ergm(seed = 4421))
+|                    | Model 2             |
+|:-------------------|:--------------------|
+| Edges              | -4.61 (0.07) \*\*\* |
+| Gender homophily   | 0.82 (0.08) \*\*\*  |
+| Smoking            | 2.66 (0.34) \*\*\*  |
+| Drinking           | 3.64 (0.29) \*\*\*  |
+| Female × smoking   | -0.52 (0.28)        |
+| Female × drinking  | -0.60 (0.24) \*     |
+| Co-occurrence      | 0.95 (0.31) \*\*    |
+| Exposure: smoking  | 0.36 (0.15) \*      |
+| Exposure: drinking | 0.22 (0.11) \*      |
+| AIC                | 8229.06             |
+| BIC                | 8307.57             |
+| Log Likelihood     | -4105.53            |
 
-    Monte Carlo Maximum Likelihood Results:
-
-                                      Estimate Std. Error MCMC %  z value Pr(>|z|)
-    edges                             -4.09186    0.04008      0 -102.091  < 1e-04
-    nodefactor.type.smoking            1.80194    0.37471      0    4.809  < 1e-04
-    nodefactor.type.drinking           3.18023    0.27259      0   11.667  < 1e-04
-    mix.group.drinking.female         -0.60794    0.24928      0   -2.439 0.014736
-    mix.group.female.smoking          -0.83722    0.36049      0   -2.322 0.020208
-    Sum~cooccurrence                   1.30290    0.35889      0    3.630 0.000283
-    Sum~exposure.smoking               0.25347    0.22265      0    1.138 0.254939
-    Sum~exposure.drinking              0.24416    0.09763      0    2.501 0.012393
-    offset(mix.type.drinking.smoking)     -Inf    0.00000      0     -Inf  < 1e-04
-                                         
-    edges                             ***
-    nodefactor.type.smoking           ***
-    nodefactor.type.drinking          ***
-    mix.group.drinking.female         *  
-    mix.group.female.smoking          *  
-    Sum~cooccurrence                  ***
-    Sum~exposure.smoking                 
-    Sum~exposure.drinking             *  
-    offset(mix.type.drinking.smoking) ***
-    ---
-    Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
-
-         Null Deviance: 63008  on 45451  degrees of freedom
-     Residual Deviance:  8375  on 45442  degrees of freedom
-     
-    AIC: 8391  BIC: 8461  (Smaller is better. MC Std. Err. = 0.3169)
-
-     The following terms are fixed by offset and are not estimated:
-       `offset(mix.type.drinking.smoking)` 
-     
+Standard errors in parentheses. \*\*\* p \< 0.001; \*\* p \< 0.01; \* p
+\< 0.05.
 
 ``` r
 est2 <- coef(fit2)
@@ -670,14 +718,15 @@ data.frame(
 ```
 
                                       true estimate   se
-    edges                             -4.1    -4.09 0.04
-    nodefactor.type.smoking            2.1     1.80 0.37
-    nodefactor.type.drinking           2.9     3.18 0.27
-    mix.group.drinking.female         -0.6    -0.61 0.25
-    mix.group.female.smoking          -0.8    -0.84 0.36
-    Sum~cooccurrence                   1.2     1.30 0.36
-    Sum~exposure.smoking               0.3     0.25 0.22
-    Sum~exposure.drinking              0.3     0.24 0.10
+    edges                             -4.6    -4.61 0.07
+    nodematch.group                    0.8     0.82 0.08
+    nodefactor.type.smoking            2.6     2.66 0.34
+    nodefactor.type.drinking           3.4     3.64 0.29
+    mix.group.drinking.female         -0.6    -0.60 0.24
+    mix.group.female.smoking          -0.8    -0.52 0.28
+    Sum~cooccurrence                   1.2     0.95 0.31
+    Sum~exposure.smoking               0.3     0.36 0.15
+    Sum~exposure.drinking              0.3     0.22 0.11
     offset(mix.type.drinking.smoking) -Inf     -Inf 0.00
 
 ``` r
@@ -687,14 +736,15 @@ gof(fit2, GOF = ~ model)
     Goodness-of-fit for model statistics 
 
                               obs min   mean  max MC p-value
-    edges                     922 846 927.32 1011       0.88
-    nodefactor.type.smoking    42  32  43.34   58       0.94
-    nodefactor.type.drinking  111  92 110.60  130       0.96
-    mix.group.drinking.female  48  34  46.97   61       0.90
-    mix.group.female.smoking   14   6  13.49   22       0.98
-    Sum~cooccurrence           28  19  28.90   43       0.96
-    Sum~exposure.smoking       21   8  22.62   45       0.94
-    Sum~exposure.drinking     131  86 130.16  180       0.92
+    edges                     919 828 915.40 1020       0.96
+    nodematch.group           526 459 525.47  607       0.90
+    nodefactor.type.smoking    60  40  59.82   85       1.00
+    nodefactor.type.drinking  102  64 100.63  131       0.92
+    mix.group.drinking.female  43  27  43.96   57       0.98
+    mix.group.female.smoking   24  13  23.14   40       0.92
+    Sum~cooccurrence           33  17  32.36   51       1.00
+    Sum~exposure.smoking       45  18  45.36   85       0.94
+    Sum~exposure.drinking     109  35 108.27  199       0.86
 
 ### Interpreting the exposure terms
 
@@ -720,6 +770,289 @@ produce the same configuration, so $\theta_{\text{exp},b}$ measures how
 strongly behavior clusters in the network, not which of the two
 processes causes it. Separating them requires longitudinal data, for
 example, with temporal ERGMs or stochastic actor-oriented models.
+
+## Model 3: controlling for behavior mismatch
+
+In model 2, the friendship part of the model compares friendships where
+both people do $b$ against all other friendships, so friendships where
+neither does $b$ and friendships where only one does $b$ share the same
+baseline. If people who do $b$ and people who don’t avoid each other,
+model 2 can only show this through the exposure term. Model 3 adds one
+**non-match** term per behavior, which counts the friendships between
+people who differ on $b$:
+
+$$
+m_b(\mathbf{y}) = \sum_{i < j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert.
+$$
+
+Together with the exposure term, this gives each friendship a log-odds
+shift by behavior: 0 if neither friend does $b$, $\theta_{\text{nm},b}$
+if exactly one does, and $\theta_{\text{exp},b}$ if both do. This works
+like `nodemix()` on a behavior attribute, except that the behavior is a
+tie that the model also explains.
+
+### Building the term
+
+The non-match count is the two-path statistic we set aside when building
+model 2, minus twice the exposure statistic. A two-path $i - j - b$ with
+$i$ and $j$ friends counts the friendship once if only $j$ does $b$ and
+twice if both do, so
+
+$$
+m_b(\mathbf{y}) = \underbrace{\sum_{i \neq j} y_{ij}\, y_{jb}}_{\text{two-paths } i - j - b} -\ 2\, s_b(\mathbf{y}).
+$$
+
+To count the two-paths, we use 2-stars. On the network without the
+`drinking` ties, `kstar(2)` counts three kinds of 2-stars:
+
+- centered on a person with two friends (2-stars among people only),
+- centered on a person, with one friend and the `smoking` tie (the
+  two-paths we want), and
+- centered on `smoking`, with two smokers (2-stars on the `smoking` ties
+  only).
+
+Subtracting the first and third kinds leaves the two-paths. The triangle
+terms are the same as in model 2.
+
+``` r
+model3 <- update(
+  model2,
+  ~ . +
+    Sum(
+      list(
+        ~F(~kstar(2), ~nodefactor("type", levels = "drinking") == 0),
+        -1 ~ F(~kstar(2), ~nodecov("is_behavior") == 0),
+        -1 ~ F(~kstar(2), ~nodefactor("type", levels = "smoking") == 1),
+        -2 ~ F(~triangle, ~nodefactor("type", levels = "drinking") == 0),
+        2 ~ F(~triangle, ~nodecov("is_behavior") == 0)
+      ),
+      "nonmatch.smoking"
+    ) +
+    Sum(
+      list(
+        ~F(~kstar(2), ~nodefactor("type", levels = "smoking") == 0),
+        -1 ~ F(~kstar(2), ~nodecov("is_behavior") == 0),
+        -1 ~ F(~kstar(2), ~nodefactor("type", levels = "drinking") == 1),
+        -2 ~ F(~triangle, ~nodefactor("type", levels = "smoking") == 0),
+        2 ~ F(~triangle, ~nodecov("is_behavior") == 0)
+      ),
+      "nonmatch.drinking"
+    )
+)
+```
+
+### What the non-match term does to adoption
+
+For the tie $i - b$, the change statistic of $m_b$ is
+$d_i - 2\, e_{ib}$, where $d_i$ is the number of friends of $i$:
+adopting $b$ turns every friend who doesn’t do $b$ into a mismatch and
+every friend who does into a match. The conditional log-odds of adoption
+become
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) =
+\theta_{\text{edges}} + \theta_{b} + \theta_{\text{female},b}\,\mathbf{1}(i\ \text{female}) +
+\theta_{\text{co}}\, y_{ib'} +
+\theta_{\text{nm},b}\, (d_i - e_{ib}) +
+(\theta_{\text{exp},b} - \theta_{\text{nm},b})\, e_{ib}.
+$$
+
+Each friend who doesn’t do $b$ adds $\theta_{\text{nm},b}$, and each
+friend who does adds $\theta_{\text{exp},b} - \theta_{\text{nm},b}$.
+With a negative $\theta_{\text{nm},b}$, a friend who does $b$ pulls $i$
+toward $b$ more strongly than in model 2, and a friend who doesn’t pulls
+$i$ away from it.
+
+### Simulating and fitting
+
+The non-match terms make the feedback loop stronger: with
+$\theta_{\text{exp},b} = 0.2$ and $\theta_{\text{nm},b} = -0.2$, each
+friend who does $b$ adds 0.4 to the log-odds of adoption. Each friend
+who doesn’t subtracts 0.2, and with about five friends per person, we
+raise the behavior intercepts to compensate.
+
+``` r
+true_coef3 <- c(
+  edges                = -4.6,
+  nodematch.gender     = 0.8,
+  nodefactor.smoking   = 3.4,
+  nodefactor.drinking  = 3.9,
+  mix.drinking.female  = -0.6,
+  mix.female.smoking   = -0.8,
+  cooccurrence         = 1.2,
+  exposure.smoking     = 0.2,
+  exposure.drinking    = 0.2,
+  nonmatch.smoking     = -0.2,
+  nonmatch.drinking    = -0.2,
+  offset.smoking.drink = -Inf
+)
+
+unet_sim3 <- simulate(
+  update(model3, unet ~ .),
+  coef    = unname(true_coef3),
+  seed    = 1,
+  control = control.simulate.formula(MCMC.burnin = 1e5)
+)
+
+summary(update(model3, unet_sim3 ~ .))
+```
+
+                                edges                   nodematch.group 
+                                  841                               450 
+              nodefactor.type.smoking          nodefactor.type.drinking 
+                                   86                               104 
+            mix.group.drinking.female          mix.group.female.smoking 
+                                   42                                27 
+                     Sum~cooccurrence              Sum~exposure.smoking 
+                                   51                                84 
+                Sum~exposure.drinking              Sum~nonmatch.smoking 
+                                  117                               226 
+                Sum~nonmatch.drinking offset(mix.type.drinking.smoking) 
+                                  247                                 0 
+
+The non-match statistics match a direct count from the adjacency matrix:
+
+``` r
+adj3    <- as.matrix(unet_sim3)
+friends <- adj3[1:n_people, 1:n_people]
+smokes3 <- adj3[1:n_people, n_people + 1]
+drinks3 <- adj3[1:n_people, n_people + 2]
+
+c(
+  prevalence.smoking  = mean(smokes3),
+  prevalence.drinking = mean(drinks3),
+  nonmatch.smoking    = sum(friends * outer(smokes3, smokes3, "!=")) / 2,
+  nonmatch.drinking   = sum(friends * outer(drinks3, drinks3, "!=")) / 2
+)
+```
+
+     prevalence.smoking prevalence.drinking    nonmatch.smoking   nonmatch.drinking 
+              0.2866667           0.3466667         226.0000000         247.0000000 
+
+Starting from the maximum pseudo-likelihood estimate, Monte Carlo MLE
+stepped into the degenerate region and stopped, with simulated networks
+more than 20 times denser than the observed one. Stochastic
+approximation does not depend as much on the starting values and
+converges in seconds, so we use it here. In a small check on simulated
+networks from this model, Monte Carlo MLE started from the stochastic
+approximation estimates converged to almost the same values.
+
+``` r
+fit3 <- fit_or_load(
+  "fit3",
+  ergm(
+    update(model3, unet_sim3 ~ .),
+    offset.coef = -Inf,
+    control     = control.ergm(
+      seed        = 4421,
+      main.method = "Stochastic-Approximation"
+    )
+  )
+)
+```
+
+``` r
+ergm_table(fit3, custom.model.names = "Model 3")
+```
+
+|                     | Model 3             |
+|:--------------------|:--------------------|
+| Edges               | -4.64 (0.09) \*\*\* |
+| Gender homophily    | 0.77 (0.09) \*\*\*  |
+| Smoking             | 3.46 (0.39) \*\*\*  |
+| Drinking            | 3.32 (0.33) \*\*\*  |
+| Female × smoking    | -0.90 (0.33) \*\*   |
+| Female × drinking   | -0.35 (0.26)        |
+| Co-occurrence       | 1.25 (0.30) \*\*\*  |
+| Exposure: smoking   | 0.28 (0.13) \*      |
+| Exposure: drinking  | 0.33 (0.12) \*\*    |
+| Non-match: smoking  | -0.13 (0.09)        |
+| Non-match: drinking | -0.15 (0.09)        |
+| AIC                 | 7381.68             |
+| BIC                 | 7477.65             |
+| Log Likelihood      | -3679.84            |
+
+Standard errors in parentheses. \*\*\* p \< 0.001; \*\* p \< 0.01; \* p
+\< 0.05.
+
+``` r
+# Stochastic approximation stores the offset as a large negative number
+est3 <- coef(fit3)
+est3[fit3$offset] <- -Inf
+
+data.frame(
+  true      = true_coef3,
+  estimate  = round(est3, 2),
+  se        = round(sqrt(diag(vcov(fit3))), 2),
+  row.names = names(est3)
+)
+```
+
+                                      true estimate   se
+    edges                             -4.6    -4.64 0.09
+    nodematch.group                    0.8     0.77 0.09
+    nodefactor.type.smoking            3.4     3.46 0.39
+    nodefactor.type.drinking           3.9     3.32 0.33
+    mix.group.drinking.female         -0.6    -0.35 0.26
+    mix.group.female.smoking          -0.8    -0.90 0.33
+    Sum~cooccurrence                   1.2     1.25 0.30
+    Sum~exposure.smoking               0.2     0.28 0.13
+    Sum~exposure.drinking              0.2     0.33 0.12
+    Sum~nonmatch.smoking              -0.2    -0.13 0.09
+    Sum~nonmatch.drinking             -0.2    -0.15 0.09
+    offset(mix.type.drinking.smoking) -Inf     -Inf 0.00
+
+``` r
+gof(fit3, GOF = ~ model)
+```
+
+    Goodness-of-fit for model statistics 
+
+                              obs min   mean max MC p-value
+    edges                     841 718 822.64 909       0.66
+    nodematch.group           450 378 446.74 508       0.86
+    nodefactor.type.smoking    86  51  83.03 125       0.84
+    nodefactor.type.drinking  104  58  92.15 114       0.52
+    mix.group.drinking.female  42  18  37.13  55       0.62
+    mix.group.female.smoking   27  15  27.59  54       1.00
+    Sum~cooccurrence           51  23  46.19  72       0.62
+    Sum~exposure.smoking       84  27  74.51 151       0.68
+    Sum~exposure.drinking     117  28  92.79 146       0.48
+    Sum~nonmatch.smoking      226 148 220.28 276       0.88
+    Sum~nonmatch.drinking     247 165 231.77 302       0.58
+
+## Comparing the three models
+
+``` r
+ergm_table(
+  list(fit, fit2, fit3),
+  custom.model.names = c("Model 1", "Model 2", "Model 3")
+)
+```
+
+|  | Model 1 | Model 2 | Model 3 |
+|:---|:---|:---|:---|
+| Edges | -4.56 (0.05) \*\*\* | -4.61 (0.07) \*\*\* | -4.64 (0.09) \*\*\* |
+| Gender homophily | 0.79 (0.06) \*\*\* | 0.82 (0.08) \*\*\* | 0.77 (0.09) \*\*\* |
+| Smoking | 2.31 (0.31) \*\*\* | 2.66 (0.34) \*\*\* | 3.46 (0.39) \*\*\* |
+| Drinking | 4.10 (0.20) \*\*\* | 3.64 (0.29) \*\*\* | 3.32 (0.33) \*\*\* |
+| Female × smoking | -0.08 (0.33) | -0.52 (0.28) | -0.90 (0.33) \*\* |
+| Female × drinking | -0.64 (0.24) \*\* | -0.60 (0.24) \* | -0.35 (0.26) |
+| Co-occurrence | 1.19 (0.34) \*\*\* | 0.95 (0.31) \*\* | 1.25 (0.30) \*\*\* |
+| Exposure: smoking |  | 0.36 (0.15) \* | 0.28 (0.13) \* |
+| Exposure: drinking |  | 0.22 (0.11) \* | 0.33 (0.12) \*\* |
+| Non-match: smoking |  |  | -0.13 (0.09) |
+| Non-match: drinking |  |  | -0.15 (0.09) |
+| AIC | 15510.66 | 8229.06 | 7381.68 |
+| BIC | 15576.58 | 8307.57 | 7477.65 |
+| Log Likelihood | -7748.33 | -4105.53 | -3679.84 |
+
+Standard errors in parentheses. \*\*\* p \< 0.001; \*\* p \< 0.01; \* p
+\< 0.05.
+
+Each model was fitted on its own simulated network, so the table shows
+how the estimates of the shared terms change across specifications; AIC,
+BIC, and the log-likelihood cannot be compared across columns.
 
 ## Other extensions
 

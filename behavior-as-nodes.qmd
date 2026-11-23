@@ -27,12 +27,18 @@ which removes from the support every network where a behavior vertex sends a
 tie [see the chapter "Using constraints in ERGMs" in *Applied Network Science
 with R*].
 
+Fitting these models takes a few minutes, so we save each fitted model to the
+`results/` folder. When re-rendering, a model is loaded from there if its file
+exists, and fitted (and saved) otherwise. The files are not tied to the code,
+so after changing a model or its data, delete the corresponding file (or the
+whole folder) to refit it.
+
 The model has the following terms:
 
 | Term | What it captures |
 |:-----|:-----------------|
 | `edges` | Baseline density of the friendship network |
-| `mutual` | Reciprocity of friendship (only person-person dyads can be mutual) |
+| `nodematch("group")` | Gender homophily in friendship (a person and a behavior never match) |
 | `nodeifactor("type")` | Baseline prevalence of smoking and drinking (people as reference) |
 | `nodemix("group")` | Gender differences in smoking and drinking (males as reference) |
 | `F(~ostar(2), ~nodeicov("is_behavior"))` | Co-occurrence: people who both smoke and drink |
@@ -48,6 +54,61 @@ set.seed(3312)
 
 n_people <- 300
 n        <- n_people + 2
+
+# Loads results/<name>.rds if it exists; otherwise evaluates `expr` (for
+# example, an ergm() call) and saves the result there.
+fit_or_load <- function(name, expr) {
+  path <- file.path("results", paste0(name, ".rds"))
+  if (file.exists(path))
+    return(readRDS(path))
+
+  ans <- expr
+  dir.create("results", showWarnings = FALSE)
+  saveRDS(ans, path)
+  ans
+}
+
+# Labels for the ERGM tables. Terms that mean the same thing in the directed
+# and undirected models share a label, so they share a row.
+coef_labels <- list(
+  "edges"                              = "Edges",
+  "nodematch.group"                    = "Gender homophily",
+  "nodeifactor.type.smoking"           = "Smoking",
+  "nodefactor.type.smoking"            = "Smoking",
+  "nodeifactor.type.drinking"          = "Drinking",
+  "nodefactor.type.drinking"           = "Drinking",
+  "mix.group.female.smoking"           = "Female × smoking",
+  "mix.group.female.drinking"          = "Female × drinking",
+  "mix.group.drinking.female"          = "Female × drinking",
+  "F(nodeicov(\"is_behavior\"))~ostar2" = "Co-occurrence",
+  "Sum~cooccurrence"                   = "Co-occurrence",
+  "Sum~exposure.smoking"               = "Exposure: smoking",
+  "Sum~exposure.drinking"              = "Exposure: drinking",
+  "Sum~nonmatch.smoking"               = "Non-match: smoking",
+  "Sum~nonmatch.drinking"              = "Non-match: drinking"
+)
+
+# Tabulates one or more ergm fits as a markdown table with texreg. Offsets are
+# left out because they are not in `coef_labels`.
+ergm_table <- function(models, ...) {
+  tab <- texreg::matrixreg(
+    models,
+    custom.coef.map = coef_labels,
+    star.symbol     = "\\*",
+    output.type     = "ascii",
+    trim            = TRUE,
+    single.row      = TRUE,
+    ...
+  )
+  colnames(tab) <- tab[1, ]
+  knitr::kable(
+    tab[-1, ],
+    caption = paste(
+      "Standard errors in parentheses.",
+      "\\*\\*\\* p < 0.001; \\*\\* p < 0.01; \\* p < 0.05."
+    )
+  )
+}
 ```
 
 The first 300 vertices are people; vertex 301 is `smoking` and vertex 302 is
@@ -74,6 +135,12 @@ table(net %v% "group")
 ```
 
 ## Specifying the terms
+
+### Gender homophily
+
+`nodematch("group")` counts the ties between vertices with the same `group`.
+A person and a behavior never share a `group`, and behaviors cannot send
+ties, so the term counts only friendships between people of the same gender.
 
 ### Baseline behavior prevalence
 
@@ -119,7 +186,7 @@ sent by each behavior vertex. Fixing both coefficients at `-Inf` rules them out.
 
 ```{r}
 #| label: formula
-model <- ~ edges + mutual +
+model <- ~ edges + nodematch("group") +
   nodeifactor("type", levels = c("smoking", "drinking")) +
   nodemix("group", levels2 = mix_cells) +
   F(~ostar(2), ~nodeicov("is_behavior")) +
@@ -128,8 +195,8 @@ model <- ~ edges + mutual +
 
 ## Simulating data
 
-We choose parameters that give a sparse friendship network with some
-reciprocity, a smoking prevalence of about 20% among males, a drinking
+We choose parameters that give a sparse friendship network with gender
+homophily, a smoking prevalence of about 20% among males, a drinking
 prevalence of about 45% among males, lower rates among females, and a positive
 association between smoking and drinking. The coefficients follow the order of
 the statistics in `summary()` (note that `nodemix` lists the `female ->
@@ -140,7 +207,7 @@ so we drop them before simulating.
 #| label: simulate
 true_coef <- c(
   edges                    = -4.6,
-  mutual                   = 2.0,
+  nodematch.gender         = 0.8,
   nodeifactor.smoking      = 2.7,
   nodeifactor.drinking     = 4.1,
   mix.female.drinking      = -0.6,
@@ -176,27 +243,45 @@ aggregate(
 )
 ```
 
+Behaviors are not people, so in the plot we drop the two behavior vertices
+and show each person's behaviors through the shape of their vertex. The
+`vertex.sides` and `vertex.rot` arguments of `plot.network()` draw each vertex
+as a regular polygon with the given number of sides, rotated by the given
+angle in degrees.
+
 ```{r}
 #| label: plot
 #| fig-width: 7
 #| fig-height: 7
-vcol <- ifelse(
-  net_sim %v% "type" != "person",
-  "tomato",
-  ifelse(net_sim %v% "group" == "female", "steelblue", "gold")
+friendship <- get.inducedSubgraph(net_sim, 1:n_people)
+
+# 1 = neither, 2 = smokes only, 3 = drinks only, 4 = both
+behavior <- 1 + smokes + 2 * drinks
+shapes   <- data.frame(
+  label = c("Neither", "Smokes", "Drinks", "Smokes and drinks"),
+  sides = c(4, 3, 3, 4),
+  rot   = c(45, 90, 270, 0),
+  pch   = c(22, 24, 25, 23)
 )
+
+vcol <- ifelse(gender == "female", "steelblue", "gold")
+
 plot(
-  net_sim,
+  friendship,
   vertex.col    = vcol,
-  vertex.cex    = ifelse(net_sim %v% "type" == "person", 1, 3),
+  vertex.sides  = shapes$sides[behavior],
+  vertex.rot    = shapes$rot[behavior],
+  vertex.cex    = 1.2,
   edge.col      = adjustcolor("gray40", alpha.f = 0.3),
   arrowhead.cex = 0.5
 )
 legend(
   "topleft",
-  legend = c("Female", "Male", "Behavior"),
-  pch    = 21,
-  pt.bg  = c("steelblue", "gold", "tomato"),
+  legend = c("Female", "Male", shapes$label),
+  pch    = c(16, 16, shapes$pch),
+  col    = c("steelblue", "gold", rep("black", 4)),
+  pt.bg  = "gray80",
+  pt.cex = 1.3,
   bty    = "n"
 )
 ```
@@ -207,13 +292,16 @@ We fit the model on the simulated network, fixing the offsets at `-Inf`.
 
 ```{r}
 #| label: fit
-fit <- ergm(
-  update(model, net_sim ~ .),
-  offset.coef = c(-Inf, -Inf),
-  control     = control.ergm(seed = 8812)
+fit <- fit_or_load(
+  "fit1",
+  ergm(
+    update(model, net_sim ~ .),
+    offset.coef = c(-Inf, -Inf),
+    control     = control.ergm(seed = 8812)
+  )
 )
 
-summary(fit)
+ergm_table(fit, custom.model.names = "Model 1")
 ```
 
 Comparing the estimates with the true values:
@@ -269,8 +357,8 @@ $$
 \theta_{\text{co}}\, y_{ib'},
 $$
 
-where $b$ is one behavior and $b'$ is the other. The `mutual` term never
-enters this expression because behaviors cannot reciprocate. The co-occurrence
+where $b$ is one behavior and $b'$ is the other. The `nodematch` term never
+enters this expression because a person and a behavior never share a `group`. The co-occurrence
 coefficient $\theta_{\text{co}}$ is the log odds ratio of engaging in one
 behavior given the other.
 
@@ -297,13 +385,10 @@ $\sum_j (y_{ij} + y_{ji})\, y_{jb}$, counting both the friends $i$ nominates
 and those who nominate $i$, and counting mutual friends twice.
 
 In an undirected network, $y_{ij} = y_{ji}$, and the problem disappears.
-Model 2 therefore treats friendship and behavior ties as undirected. This
-changes the model in two ways:
-
-- `mutual` no longer exists; the friendship part of the model is `edges`.
-- Ties have no direction, so we cannot forbid behaviors from "sending" ties.
-  Instead, we forbid the only tie that makes no sense, the one between
-  `smoking` and `drinking`.
+Model 2 therefore treats friendship and behavior ties as undirected. Ties
+have no direction, so we cannot forbid behaviors from "sending" ties. Instead,
+we forbid the only tie that makes no sense, the one between `smoking` and
+`drinking`.
 
 ### Which configuration captures exposure?
 
@@ -361,7 +446,8 @@ people who smoke). We remove them by subtracting the 2-stars on the network
 of smoking ties and on the network of drinking ties, which leaves the number
 of people who do both.
 
-The rest carries over: `nodefactor()` replaces `nodeifactor()` for the
+The rest carries over: `nodematch("group")` still counts friendships
+between people of the same gender, `nodefactor()` replaces `nodeifactor()` for the
 baseline prevalences, and `nodemix()` on an undirected network uses the
 symmetric mixing matrix, so we keep the same `female`-by-behavior cells. The
 constraint is an offset on the `drinking`-`smoking` cell of the `type` mixing
@@ -389,7 +475,7 @@ behav_cell
 
 ```{r}
 #| label: model2-formula
-model2 <- ~ edges +
+model2 <- ~ edges + nodematch("group") +
   nodefactor("type", levels = c("smoking", "drinking")) +
   nodemix("group", levels2 = mix_cells) +
   Sum(
@@ -419,8 +505,8 @@ model2 <- ~ edges +
 
 ### Simulating and fitting
 
-We simulate a network from model 2. With `edges = -4.1`, people have about five
-friends. The exposure coefficients are 0.3, so each friend who drinks
+We simulate a network from model 2. With `edges = -4.6` and gender homophily
+of 0.8, people have about five friends. The exposure coefficients are 0.3, so each friend who drinks
 multiplies the odds of drinking by about 1.35. Since exposure pushes
 prevalence up, the behavior intercepts are lower than in model 1.
 
@@ -433,9 +519,10 @@ smoke and drink. The values below sit safely below that point.
 ```{r}
 #| label: simulate-model2
 true_coef2 <- c(
-  edges                = -4.1,
-  nodefactor.smoking   = 2.1,
-  nodefactor.drinking  = 2.9,
+  edges                = -4.6,
+  nodematch.gender     = 0.8,
+  nodefactor.smoking   = 2.6,
+  nodefactor.drinking  = 3.4,
   mix.drinking.female  = -0.6,
   mix.female.smoking   = -0.8,
   cooccurrence         = 1.2,
@@ -499,16 +586,19 @@ simulated network and agreed closely, so we use the default method.
 ```{r}
 #| label: fit-model2
 #| output: false
-fit2 <- ergm(
-  update(model2, unet_sim ~ .),
-  offset.coef = -Inf,
-  control     = control.ergm(seed = 4421)
+fit2 <- fit_or_load(
+  "fit2",
+  ergm(
+    update(model2, unet_sim ~ .),
+    offset.coef = -Inf,
+    control     = control.ergm(seed = 4421)
+  )
 )
 ```
 
 ```{r}
 #| label: summary-model2
-summary(fit2)
+ergm_table(fit2, custom.model.names = "Model 2")
 ```
 
 ```{r}
@@ -551,6 +641,211 @@ configuration, so $\theta_{\text{exp},b}$ measures how strongly behavior
 clusters in the network, not which of the two processes causes it.
 Separating them requires longitudinal data, for example, with temporal ERGMs
 or stochastic actor-oriented models.
+
+## Model 3: controlling for behavior mismatch
+
+In model 2, the friendship part of the model compares friendships where both
+people do $b$ against all other friendships, so friendships where neither
+does $b$ and friendships where only one does $b$ share the same baseline. If
+people who do $b$ and people who don't avoid each other, model 2 can only
+show this through the exposure term. Model 3 adds one **non-match** term per
+behavior, which counts the friendships between people who differ on $b$:
+
+$$
+m_b(\mathbf{y}) = \sum_{i < j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert.
+$$
+
+Together with the exposure term, this gives each friendship a log-odds shift
+by behavior: 0 if neither friend does $b$, $\theta_{\text{nm},b}$ if exactly
+one does, and $\theta_{\text{exp},b}$ if both do. This works like
+`nodemix()` on a behavior attribute, except that the behavior is a tie that
+the model also explains.
+
+### Building the term
+
+The non-match count is the two-path statistic we set aside when building
+model 2, minus twice the exposure statistic. A two-path $i - j - b$ with
+$i$ and $j$ friends counts the friendship once if only $j$ does $b$ and twice
+if both do, so
+
+$$
+m_b(\mathbf{y}) = \underbrace{\sum_{i \neq j} y_{ij}\, y_{jb}}_{\text{two-paths } i - j - b} -\ 2\, s_b(\mathbf{y}).
+$$
+
+To count the two-paths, we use 2-stars. On the network without the
+`drinking` ties, `kstar(2)` counts three kinds of 2-stars:
+
+- centered on a person with two friends (2-stars among people only),
+- centered on a person, with one friend and the `smoking` tie (the two-paths
+  we want), and
+- centered on `smoking`, with two smokers (2-stars on the `smoking` ties
+  only).
+
+Subtracting the first and third kinds leaves the two-paths. The triangle
+terms are the same as in model 2.
+
+```{r}
+#| label: model3-formula
+model3 <- update(
+  model2,
+  ~ . +
+    Sum(
+      list(
+        ~F(~kstar(2), ~nodefactor("type", levels = "drinking") == 0),
+        -1 ~ F(~kstar(2), ~nodecov("is_behavior") == 0),
+        -1 ~ F(~kstar(2), ~nodefactor("type", levels = "smoking") == 1),
+        -2 ~ F(~triangle, ~nodefactor("type", levels = "drinking") == 0),
+        2 ~ F(~triangle, ~nodecov("is_behavior") == 0)
+      ),
+      "nonmatch.smoking"
+    ) +
+    Sum(
+      list(
+        ~F(~kstar(2), ~nodefactor("type", levels = "smoking") == 0),
+        -1 ~ F(~kstar(2), ~nodecov("is_behavior") == 0),
+        -1 ~ F(~kstar(2), ~nodefactor("type", levels = "drinking") == 1),
+        -2 ~ F(~triangle, ~nodefactor("type", levels = "smoking") == 0),
+        2 ~ F(~triangle, ~nodecov("is_behavior") == 0)
+      ),
+      "nonmatch.drinking"
+    )
+)
+```
+
+### What the non-match term does to adoption
+
+For the tie $i - b$, the change statistic of $m_b$ is $d_i - 2\, e_{ib}$,
+where $d_i$ is the number of friends of $i$: adopting $b$ turns every friend
+who doesn't do $b$ into a mismatch and every friend who does into a match.
+The conditional log-odds of adoption become
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) =
+\theta_{\text{edges}} + \theta_{b} + \theta_{\text{female},b}\,\mathbf{1}(i\ \text{female}) +
+\theta_{\text{co}}\, y_{ib'} +
+\theta_{\text{nm},b}\, (d_i - e_{ib}) +
+(\theta_{\text{exp},b} - \theta_{\text{nm},b})\, e_{ib}.
+$$
+
+Each friend who doesn't do $b$ adds $\theta_{\text{nm},b}$, and each friend
+who does adds $\theta_{\text{exp},b} - \theta_{\text{nm},b}$. With a
+negative $\theta_{\text{nm},b}$, a friend who does $b$ pulls $i$ toward $b$
+more strongly than in model 2, and a friend who doesn't pulls $i$ away from
+it.
+
+### Simulating and fitting
+
+The non-match terms make the feedback loop stronger: with
+$\theta_{\text{exp},b} = 0.2$ and $\theta_{\text{nm},b} = -0.2$, each friend
+who does $b$ adds 0.4 to the log-odds of adoption. Each friend who doesn't
+subtracts 0.2, and with about five friends per person, we raise the behavior
+intercepts to compensate.
+
+```{r}
+#| label: simulate-model3
+true_coef3 <- c(
+  edges                = -4.6,
+  nodematch.gender     = 0.8,
+  nodefactor.smoking   = 3.4,
+  nodefactor.drinking  = 3.9,
+  mix.drinking.female  = -0.6,
+  mix.female.smoking   = -0.8,
+  cooccurrence         = 1.2,
+  exposure.smoking     = 0.2,
+  exposure.drinking    = 0.2,
+  nonmatch.smoking     = -0.2,
+  nonmatch.drinking    = -0.2,
+  offset.smoking.drink = -Inf
+)
+
+unet_sim3 <- simulate(
+  update(model3, unet ~ .),
+  coef    = unname(true_coef3),
+  seed    = 1,
+  control = control.simulate.formula(MCMC.burnin = 1e5)
+)
+
+summary(update(model3, unet_sim3 ~ .))
+```
+
+The non-match statistics match a direct count from the adjacency matrix:
+
+```{r}
+#| label: check-nonmatch
+adj3    <- as.matrix(unet_sim3)
+friends <- adj3[1:n_people, 1:n_people]
+smokes3 <- adj3[1:n_people, n_people + 1]
+drinks3 <- adj3[1:n_people, n_people + 2]
+
+c(
+  prevalence.smoking  = mean(smokes3),
+  prevalence.drinking = mean(drinks3),
+  nonmatch.smoking    = sum(friends * outer(smokes3, smokes3, "!=")) / 2,
+  nonmatch.drinking   = sum(friends * outer(drinks3, drinks3, "!=")) / 2
+)
+```
+
+Starting from the maximum pseudo-likelihood estimate, Monte Carlo MLE stepped
+into the degenerate region and stopped, with simulated networks more than 20
+times denser than the observed one. Stochastic approximation does not depend
+as much on the starting values and converges in seconds, so we use it here.
+In a small check on simulated networks from this model, Monte Carlo MLE
+started from the stochastic approximation estimates converged to almost the
+same values.
+
+```{r}
+#| label: fit-model3
+#| output: false
+fit3 <- fit_or_load(
+  "fit3",
+  ergm(
+    update(model3, unet_sim3 ~ .),
+    offset.coef = -Inf,
+    control     = control.ergm(
+      seed        = 4421,
+      main.method = "Stochastic-Approximation"
+    )
+  )
+)
+```
+
+```{r}
+#| label: summary-model3
+ergm_table(fit3, custom.model.names = "Model 3")
+```
+
+```{r}
+#| label: compare-model3
+# Stochastic approximation stores the offset as a large negative number
+est3 <- coef(fit3)
+est3[fit3$offset] <- -Inf
+
+data.frame(
+  true      = true_coef3,
+  estimate  = round(est3, 2),
+  se        = round(sqrt(diag(vcov(fit3))), 2),
+  row.names = names(est3)
+)
+```
+
+```{r}
+#| label: gof-model3
+gof(fit3, GOF = ~ model)
+```
+
+## Comparing the three models
+
+```{r}
+#| label: compare-models
+ergm_table(
+  list(fit, fit2, fit3),
+  custom.model.names = c("Model 1", "Model 2", "Model 3")
+)
+```
+
+Each model was fitted on its own simulated network, so the table shows how
+the estimates of the shared terms change across specifications; AIC, BIC,
+and the log-likelihood cannot be compared across columns.
 
 ## Other extensions
 
