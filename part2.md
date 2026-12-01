@@ -41,8 +41,8 @@ no sense: the one between `smoking` and `drinking`.
 
 ### Which configuration captures exposure?
 
-Exposure lives in the **triangle** $\{i, j, b\}$: $i$ and $j$ are
-friends, and both do $b$. Summing over people gives the statistic
+Exposure lives in the **triangle** $\lbrace i, j, b\rbrace$: $i$ and $j$
+are friends, and both do $b$. Summing over people gives the statistic
 
 $$
 s_b(\boldsymbol{y}_{}) = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb},
@@ -332,7 +332,7 @@ $$
 
 where $e_{ib}$ is the number of $i$’s friends who do $b$. Each
 additional friend who does $b$ multiplies the odds that $i$ does $b$ by
-$\text{exp}\left\{\theta_{\text{exp},b}\right\}$.
+$\text{exp}\left\lbrace \theta_{\text{exp},b}\right\rbrace$.
 
 The same statistic enters the friendship part of the model. For a
 person-person dyad, the change statistic of $s_b$ is $y_{ib}\, y_{jb}$,

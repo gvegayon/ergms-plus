@@ -19,11 +19,11 @@ support of the model so that:
   (adoption).
 
 $$
-\text{P}_{\mathcal{Y}}\left(\boldsymbol{Y}= \boldsymbol{y}_{};\boldsymbol{\theta}_{}\right) = \text{P}_{\mathcal{Y}}\left(\boldsymbol{Y}= \left\{\boldsymbol{y}_{}{}^{\text{g}}, \boldsymbol{y}_{}{}^{\text{b}}\right\};\boldsymbol{\theta}_{}\right) = \frac{\text{exp}\left\{{\boldsymbol{\theta}_{}}^{\boldsymbol{t}}s_{}\left(\boldsymbol{y}_{}\right)\right\}}{\eta_{\mathcal{Y}}\left(\boldsymbol{\theta}_{}\right)},
+\text{P}_{\mathcal{Y}}\left(\boldsymbol{Y}= \boldsymbol{y}_{};\boldsymbol{\theta}_{}\right) = \text{P}_{\mathcal{Y}}\left(\boldsymbol{Y}= \left\lbrace\boldsymbol{y}_{}{}^{\text{g}}, \boldsymbol{y}_{}{}^{\text{b}}\right\rbrace;\boldsymbol{\theta}_{}\right) = \frac{\text{exp}\left\lbrace {\boldsymbol{\theta}_{}}^{\boldsymbol{t}}s_{}\left(\boldsymbol{y}_{}\right)\right\rbrace}{\eta_{\mathcal{Y}}\left(\boldsymbol{\theta}_{}\right)},
 $$
 
 where
-$\boldsymbol{Y}\equiv \{\boldsymbol{Y}{}^{\text{g}}, \boldsymbol{Y}{}^{\text{b}}\}$,
+$\boldsymbol{Y}\equiv \lbrace\boldsymbol{Y}{}^{\text{g}}, \boldsymbol{Y}{}^{\text{b}}\rbrace$,
 $\boldsymbol{Y}{}^{\text{g}}$ stands for the network and
 $\boldsymbol{Y}{}^{\text{b}}$ for the behaviors, $s_{}\left(\right)$ is
 the vector of statistics, and $\boldsymbol{\theta}_{}$ is the vector of

@@ -49,7 +49,7 @@ In an undirected network, $y_{ij} = y_{ji}$, and the problem disappears, so mode
 
 ### Which configuration captures exposure?
 
-Exposure lives in the **triangle** $\{i, j, b\}$: $i$ and $j$ are friends, and both do $b$. Summing over people gives the statistic
+Exposure lives in the **triangle** $\lbrace i, j, b\rbrace$: $i$ and $j$ are friends, and both do $b$. Summing over people gives the statistic
 
 $$
 s_b(\graph) = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb},

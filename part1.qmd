@@ -21,10 +21,10 @@ A single ERGM then can jointly model (a) the friendship network and (b) who enga
 - People can send ties to people (friendship) and to behaviors (adoption).
 
 $$
-\Pr{\Graph = \graph;\par} = \Pr{\Graph = \left\{\yg, \yb\right\};\par} = \frac{\exp{\t{\par}\s{\graph}}}{\normconst{\par}},
+\Pr{\Graph = \graph;\par} = \Pr{\Graph = \left\lbrace\yg, \yb\right\rbrace;\par} = \frac{\exp{\t{\par}\s{\graph}}}{\normconst{\par}},
 $$
 
-where $\Graph \equiv \{\Yg, \Yb\}$, $\Yg$ stands for the network and $\Yb$ for the behaviors, $\s{}$ is the vector of statistics, and $\par$ is the vector of coefficients. The support of the model is the set of all networks $\graph$ that satisfy the restrictions above. We impose the restrictions with offset terms whose coefficient is `-Inf`, which forces the MCMC sampling process to reject configurations where a behavior vertex sends a tie [see the chapter "Using constraints in ERGMs" in *Applied Network Science with R*].
+where $\Graph \equiv \lbrace\Yg, \Yb\rbrace$, $\Yg$ stands for the network and $\Yb$ for the behaviors, $\s{}$ is the vector of statistics, and $\par$ is the vector of coefficients. The support of the model is the set of all networks $\graph$ that satisfy the restrictions above. We impose the restrictions with offset terms whose coefficient is `-Inf`, which forces the MCMC sampling process to reject configurations where a behavior vertex sends a tie [see the chapter "Using constraints in ERGMs" in *Applied Network Science with R*].
 
 Fitting these models takes a few minutes, so we save each fitted model to the `results/` folder. When re-rendering, a model is loaded from there if its file exists, and fitted (and saved) otherwise. The files are not tied to the code, so after changing a model or its data, delete the corresponding file (or the whole folder) to refit it.
 
