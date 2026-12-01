@@ -1,0 +1,218 @@
+---
+title: "Behaviors as nodes, part 3: controlling for behavior mismatch"
+author: "George G. Vega Yon"
+date: today
+format: gfm
+execute:
+  warning: false
+  message: false
+---
+
+{{< include _macros.qmd >}}
+
+```{r}
+#| label: read-helpers
+#| include: false
+knitr::read_chunk("helper.R")
+```
+
+```{r}
+#| label: setup
+#| include: false
+```
+
+```{r}
+#| label: build-network
+#| include: false
+```
+
+```{r}
+#| label: mixing-cells
+#| include: false
+```
+
+```{r}
+#| label: model2-network
+#| include: false
+```
+
+```{r}
+#| label: model2-formula
+#| include: false
+```
+
+## Idea
+
+This document extends model 2 from [part 2](part2.md), an undirected ERGM in which smoking and drinking are vertices, and exposure terms count the friendships where both people engage in a behavior. See [part 1](part1.md) for the setup and part 2 for the exposure terms; model 3 reuses both from `helper.R`.
+
+In model 2, the friendship part of the model compares friendships where both people do $b$ against all other friendships, so friendships where neither does $b$ and friendships where only one does $b$ share the same baseline. If people who do $b$ and people who don't avoid each other, model 2 can only show it through the exposure term. Model 3 adds one **non-match** term per behavior, which counts the friendships between people who differ on $b$:
+
+$$
+m_b(\graph) = \sum_{i < j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert.
+$$
+
+Together with the exposure term, this gives each friendship a log-odds shift by behavior: 0 if neither friend does $b$, $\theta_{\text{nm},b}$ if exactly one does, and $\theta_{\text{exp},b}$ if both do. This works like `nodemix()` on a behavior attribute, except that the behavior is a tie that the model also explains.
+
+## Building the term
+
+The non-match count is the two-path statistic that we [set aside in part 2](part2.md#which-configuration-captures-exposure) minus twice the exposure statistic $s_b(\graph)$. A two-path $i - j - b$, with $i$ and $j$ friends, counts the friendship once if only $j$ does $b$ and twice if both do, so
+
+$$
+m_b(\graph) = \underbrace{\sum_{i \neq j} y_{ij}\, y_{jb}}_{\text{two-paths } i - j - b} -\ 2\, s_b(\graph).
+$$
+
+We count the two-paths with 2-stars. On the network without the `drinking` ties, `kstar(2)` counts three kinds of 2-stars:
+
+- centered on a person, with two friends (2-stars among people only);
+- centered on a person, with one friend and the `smoking` tie (the two-paths we want); and
+- centered on `smoking`, with two smokers (2-stars on the `smoking` ties only).
+
+Subtracting the first and third kinds leaves the two-paths. The triangle terms are the same as in [part 2](part2.md#building-the-terms).
+
+```{r}
+#| label: model3-formula
+model3 <- update(
+  model2,
+  ~ . +
+    Sum(
+      list(
+        ~F(~kstar(2), ~nodefactor("type", levels = "drinking") == 0),
+        -1 ~ F(~kstar(2), ~nodecov("is_behavior") == 0),
+        -1 ~ F(~kstar(2), ~nodefactor("type", levels = "smoking") == 1),
+        -2 ~ F(~triangle, ~nodefactor("type", levels = "drinking") == 0),
+        2 ~ F(~triangle, ~nodecov("is_behavior") == 0)
+      ),
+      "nonmatch.smoking"
+    ) +
+    Sum(
+      list(
+        ~F(~kstar(2), ~nodefactor("type", levels = "smoking") == 0),
+        -1 ~ F(~kstar(2), ~nodecov("is_behavior") == 0),
+        -1 ~ F(~kstar(2), ~nodefactor("type", levels = "drinking") == 1),
+        -2 ~ F(~triangle, ~nodefactor("type", levels = "smoking") == 0),
+        2 ~ F(~triangle, ~nodecov("is_behavior") == 0)
+      ),
+      "nonmatch.drinking"
+    )
+)
+```
+
+## What the non-match term does to adoption
+
+For the tie $i - b$, the change statistic of $m_b$ is $d_i - 2\, e_{ib}$, where $d_i$ is the number of friends of $i$ and $e_{ib}$ is $i$'s exposure to $b$: adopting $b$ turns every friend who doesn't do $b$ into a mismatch and every friend who does into a match. The conditional log-odds of adoption from [part 2](part2.md#interpretation) become
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) =
+\theta_{\text{edges}} + \theta_{b} + \theta_{\text{female},b}\,\mathbf{1}(i\ \text{female}) +
+\theta_{\text{co}}\, y_{ib'} +
+\theta_{\text{nm},b}\, (d_i - e_{ib}) +
+(\theta_{\text{exp},b} - \theta_{\text{nm},b})\, e_{ib}.
+$$
+
+Each friend who doesn't do $b$ adds $\theta_{\text{nm},b}$, and each friend who does adds $\theta_{\text{exp},b} - \theta_{\text{nm},b}$. With a negative $\theta_{\text{nm},b}$, a friend who does $b$ pulls $i$ toward $b$ more strongly than in model 2, and a friend who doesn't pulls $i$ away from it.
+
+## Simulating data
+
+The non-match terms strengthen the feedback loop [described in part 2](part2.md#simulating-data): with $\theta_{\text{exp},b} = 0.2$ and $\theta_{\text{nm},b} = -0.2$, each friend who does $b$ adds 0.4 to the log-odds of adoption. Each friend who doesn't subtracts 0.2, and since people have about five friends, we raise the behavior intercepts to compensate.
+
+```{r}
+#| label: simulate-model3
+true_coef3 <- c(
+  edges                = -4.6,
+  nodematch.gender     = 0.8,
+  nodefactor.smoking   = 3.4,
+  nodefactor.drinking  = 3.9,
+  mix.drinking.female  = -0.6,
+  mix.female.smoking   = -0.8,
+  cooccurrence         = 1.2,
+  exposure.smoking     = 0.2,
+  exposure.drinking    = 0.2,
+  nonmatch.smoking     = -0.2,
+  nonmatch.drinking    = -0.2,
+  offset.smoking.drink = -Inf
+)
+
+unet_sim3 <- simulate(
+  update(model3, unet ~ .),
+  coef    = unname(true_coef3),
+  seed    = 1,
+  control = control.simulate.formula(MCMC.burnin = 1e5)
+)
+
+summary(update(model3, unet_sim3 ~ .))
+```
+
+The non-match statistics match a direct count from the adjacency matrix:
+
+```{r}
+#| label: check-nonmatch
+#| code-fold: true
+adj3    <- as.matrix(unet_sim3)
+friends <- adj3[1:n_people, 1:n_people]
+smokes3 <- adj3[1:n_people, n_people + 1]
+drinks3 <- adj3[1:n_people, n_people + 2]
+
+c(
+  prevalence.smoking  = mean(smokes3),
+  prevalence.drinking = mean(drinks3),
+  nonmatch.smoking    = sum(friends * outer(smokes3, smokes3, "!=")) / 2,
+  nonmatch.drinking   = sum(friends * outer(drinks3, drinks3, "!=")) / 2
+)
+```
+
+## Fitting the model
+
+Starting from the maximum pseudo-likelihood estimate, Monte Carlo MLE stepped into the degenerate region and stopped, with simulated networks more than 20 times denser than the observed one. Stochastic approximation depends less on the starting values and converges in seconds, so we use it here. In a small check on networks simulated from this model, Monte Carlo MLE started from the stochastic approximation estimates converged to almost the same values. The fit is cached in `results/fit3.rds`.
+
+```{r}
+#| label: fit-model3
+#| output: false
+fit3 <- fit_or_load(
+  "fit3",
+  ergm(
+    update(model3, unet_sim3 ~ .),
+    offset.coef = -Inf,
+    control     = control.ergm(
+      seed        = 4421,
+      main.method = "Stochastic-Approximation"
+    )
+  )
+)
+```
+
+```{r}
+#| label: summary-model3
+#| echo: false
+ergm_table(fit3, custom.model.names = "Model 3")
+```
+
+```{r}
+#| label: compare-model3
+#| echo: false
+compare_coefs(fit3, true_coef3)
+```
+
+## Diagnostics
+
+```{r}
+#| label: gof-model3
+gof(fit3, GOF = ~ model)
+```
+
+## Comparing the three models
+
+We load models 1 and 2 from `results/` (render parts 1 and 2 first if the files are missing) and tabulate the three fits.
+
+```{r}
+#| label: compare-models
+#| echo: false
+fit  <- fit_or_load("fit1")
+fit2 <- fit_or_load("fit2")
+
+ergm_table(
+  list(fit, fit2, fit3),
+  custom.model.names = c("Model 1", "Model 2", "Model 3")
+)
+```
+
+Each model was fitted on its own simulated network, so the table shows how the estimates of the shared terms change across specifications; AIC, BIC, and the log-likelihood cannot be compared across columns.
