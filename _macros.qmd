@@ -1,6 +1,6 @@
 ::: {.hidden}
 
-```{math}
+```math
 \newcommand{\GRAPH}{\mathcal{Y}}
 \newcommand{\Graph}{\boldsymbol{Y}}
 \newcommand{\graph}[1][]{\boldsymbol{y}_{#1}}

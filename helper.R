@@ -1,8 +1,9 @@
-# Code shared by the three "behaviors as nodes" documents:
+# Code shared by the "behaviors as nodes" documents:
 #
 # - part1.qmd (model 1: the directed model)
 # - part2.qmd (model 2: peer exposure)
 # - part3.qmd (model 3: behavior mismatch)
+# - part4.qmd (validation of model 1)
 #
 # The documents read this file with knitr::read_chunk(). Each section marked
 # with `## ---- <label>` becomes the code of the empty chunk with the same label,
@@ -118,6 +119,35 @@ mix_cells  <- matrix(
 )
 mix_cells["female", c("smoking", "drinking")] <- TRUE
 mix_cells
+
+## ---- formula
+model <- ~ edges + nodematch("group") +
+  nodeifactor("type", levels = c("smoking", "drinking")) +
+  nodemix("group", levels2 = mix_cells) +
+  F(~ostar(2), ~nodeicov("is_behavior")) +
+  offset(nodeofactor("type", levels = c("smoking", "drinking")))
+
+## ---- simulate
+true_coef <- c(
+  edges                    = -4.6,
+  nodematch.gender         = 0.8,
+  nodeifactor.smoking      = 2.7,
+  nodeifactor.drinking     = 4.1,
+  mix.female.drinking      = -0.6,
+  mix.female.smoking       = -0.8,
+  cooccurrence             = 1.2,
+  offset.smoking.sends     = -Inf,
+  offset.drinking.sends    = -Inf
+)
+
+net_sim <- simulate(
+  update(model, net ~ .),
+  coef    = unname(true_coef),
+  seed    = 1231,
+  control = control.simulate.formula(MCMC.burnin = 1e5)
+)
+
+summary(update(model, net_sim ~ .))
 
 ## ---- model2-network
 unet <- network.initialize(n_tot, directed = FALSE)

@@ -16,21 +16,18 @@ model who is friends with whom and who engages in each behavior.
 | [Part 2](part2.md) | Undirected network | Peer exposure: people are more likely to adopt a behavior when their friends engage in it |
 | [Part 3](part3.md) | Undirected network | Behavior mismatch: friendships between people who differ on a behavior, plus a comparison of the three models |
 
-All three parts use simulated data. Each part simulates a network with known
-coefficients and then checks whether the model recovers them.
+**Appendix:** [Part 4](part4.md) validates model 1 by refitting it as two separate ERGMs (friendship and behaviors) and recovering the same estimates.
+
+All parts use simulated data. Parts 1 to 3 each simulate a network with known
+coefficients and then check whether the model recovers them.
 
 ### Files
 
-- `part1.qmd`, `part2.qmd`, `part3.qmd`: the sources. The rendered `.md`
+- `part1.qmd` to `part4.qmd`: the sources. The rendered `.md`
   files are the ones to read on GitHub.
-- `helper.R`: code that all three parts use.
+- `helper.R`: code shared across the parts.
 - `_macros.qmd`: LaTeX macros for the equations.
 - `results/`: cached model fits (not tracked). Delete a file to refit it.
 
-To render, run the parts in order (part 3 loads the fits from parts 1 and 2):
-
-```sh
-quarto render part1.qmd
-quarto render part2.qmd
-quarto render part3.qmd
-```
+To render, run `make` (all parts) or `make part1` (one part). Parts 3 and 4
+load the fits of earlier parts, and make renders those first.

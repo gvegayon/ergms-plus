@@ -5,3 +5,4 @@
 .RData
 .DS_Store
 !*_files/figure-commonmark/
+fit4-behavior.rds

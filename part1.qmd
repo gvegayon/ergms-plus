@@ -82,11 +82,6 @@ The number of people who both smoke and drink is the number of out-2-stars cente
 
 ```{r}
 #| label: formula
-model <- ~ edges + nodematch("group") +
-  nodeifactor("type", levels = c("smoking", "drinking")) +
-  nodemix("group", levels2 = mix_cells) +
-  F(~ostar(2), ~nodeicov("is_behavior")) +
-  offset(nodeofactor("type", levels = c("smoking", "drinking")))
 ```
 
 ## Simulating data
@@ -95,26 +90,6 @@ We choose parameters that give a sparse friendship network with gender homophily
 
 ```{r}
 #| label: simulate
-true_coef <- c(
-  edges                    = -4.6,
-  nodematch.gender         = 0.8,
-  nodeifactor.smoking      = 2.7,
-  nodeifactor.drinking     = 4.1,
-  mix.female.drinking      = -0.6,
-  mix.female.smoking       = -0.8,
-  cooccurrence             = 1.2,
-  offset.smoking.sends     = -Inf,
-  offset.drinking.sends    = -Inf
-)
-
-net_sim <- simulate(
-  update(model, net ~ .),
-  coef    = unname(true_coef),
-  seed    = 1231,
-  control = control.simulate.formula(MCMC.burnin = 1e5)
-)
-
-summary(update(model, net_sim ~ .))
 ```
 
 The offset statistics are zero: behaviors sent no ties. Let's look at the behaviors by gender.

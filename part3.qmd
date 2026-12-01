@@ -216,3 +216,7 @@ ergm_table(
 ```
 
 Each model was fitted on its own simulated network, so the table shows how the estimates of the shared terms change across specifications; AIC, BIC, and the log-likelihood cannot be compared across columns.
+
+## Appendix: validation
+
+[Part 4](part4.md) validates model 1 by refitting it as two separate ERGMs, one for the friendship network and one for the behaviors. Because model 1 has no term linking the two, both approaches give the same estimates. Models 2 and 3 do not split this way, because their exposure and non-match terms tie friendship and behavior together.
