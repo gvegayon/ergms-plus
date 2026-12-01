@@ -2,30 +2,6 @@
 George G. Vega Yon
 2026-12-01
 
-<div class="hidden">
-
-``` math
-\newcommand{\GRAPH}{\mathcal{Y}}
-\newcommand{\Graph}{\boldsymbol{Y}}
-\newcommand{\graph}[1][]{\boldsymbol{y}_{#1}}
-\newcommand{\par}[1][]{\boldsymbol{\theta}_{#1}}
-\newcommand{\Pr}[2][\GRAPH]{\text{P}_{#1}\left(#2\right)}
-\newcommand{\Prcond}[3][\GRAPH]{\Pr[#1]{#2 \mid #3}}
-\newcommand{\normconst}[2][\GRAPH]{\eta_{#1}\left(#2\right)}
-
-\newcommand{\s}[2][]{s_{#1}\left(#2\right)}
-
-\renewcommand{\exp}[1]{\text{exp}\left\{#1\right\}}
-\newcommand{\t}[1]{{#1}^\boldsymbol{t}}
-
-\newcommand{\Yg}[1][]{\Graph{#1}^{\text{g}}}
-\newcommand{\Yb}[1][]{\Graph{#1}^{\text{b}}}
-\newcommand{\yg}[1][]{\graph{#1}^{\text{g}}}
-\newcommand{\yb}[1][]{\graph{#1}^{\text{b}}}
-```
-
-</div>
-
 ## Idea
 
 This document validates model 1 from [part 1](part1.md) by fitting it
@@ -43,11 +19,12 @@ sent by a behavior is fixed at zero. So the normalizing constant
 factors, and so does the model:
 
 $$
-\Pr{\Graph = \graph;\par} = \Pr[\GRAPH^{\text{g}}]{\Yg = \yg; \par^{\text{g}}} \times \Pr[\GRAPH^{\text{b}}]{\Yb = \yb; \par^{\text{b}}},
+\text{P}_{\mathcal{Y}}\left(\boldsymbol{Y}= \boldsymbol{y}_{};\boldsymbol{\theta}_{}\right) = \text{P}_{\mathcal{Y}^{\text{g}}}\left(\boldsymbol{Y}{}^{\text{g}}= \boldsymbol{y}_{}{}^{\text{g}}; \boldsymbol{\theta}_{}^{\text{g}}\right) \times \text{P}_{\mathcal{Y}^{\text{b}}}\left(\boldsymbol{Y}{}^{\text{b}}= \boldsymbol{y}_{}{}^{\text{b}}; \boldsymbol{\theta}_{}^{\text{b}}\right),
 $$
 
-where $\par^{\text{g}}$ holds the edges and gender homophily
-coefficients and $\par^{\text{b}}$ holds the behavior coefficients.
+where $\boldsymbol{\theta}_{}^{\text{g}}$ holds the edges and gender
+homophily coefficients and $\boldsymbol{\theta}_{}^{\text{b}}$ holds the
+behavior coefficients.
 
 There is one catch: `edges` appears in both factors. In the behavior
 model, every tie goes to either `smoking` or `drinking`, so `edges` is

@@ -26,7 +26,8 @@ coefficients and then check whether the model recovers them.
 - `part1.qmd` to `part4.qmd`: the sources. The rendered `.md`
   files are the ones to read on GitHub.
 - `helper.R`: code shared across the parts.
-- `_macros.qmd`: LaTeX macros for the equations.
+- `_macros.qmd`: LaTeX macros for the equations. Pandoc expands them when
+  rendering, because GitHub does not support `\newcommand`.
 - `results/`: cached model fits (not tracked). Delete a file to refit it.
 
 To render, run `make` (all parts) or `make part1` (one part). Parts 3 and 4

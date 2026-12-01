@@ -2,30 +2,6 @@
 George G. Vega Yon
 2026-12-01
 
-<div class="hidden">
-
-``` math
-\newcommand{\GRAPH}{\mathcal{Y}}
-\newcommand{\Graph}{\boldsymbol{Y}}
-\newcommand{\graph}[1][]{\boldsymbol{y}_{#1}}
-\newcommand{\par}[1][]{\boldsymbol{\theta}_{#1}}
-\newcommand{\Pr}[2][\GRAPH]{\text{P}_{#1}\left(#2\right)}
-\newcommand{\Prcond}[3][\GRAPH]{\Pr[#1]{#2 \mid #3}}
-\newcommand{\normconst}[2][\GRAPH]{\eta_{#1}\left(#2\right)}
-
-\newcommand{\s}[2][]{s_{#1}\left(#2\right)}
-
-\renewcommand{\exp}[1]{\text{exp}\left\{#1\right\}}
-\newcommand{\t}[1]{{#1}^\boldsymbol{t}}
-
-\newcommand{\Yg}[1][]{\Graph{#1}^{\text{g}}}
-\newcommand{\Yb}[1][]{\Graph{#1}^{\text{b}}}
-\newcommand{\yg}[1][]{\graph{#1}^{\text{g}}}
-\newcommand{\yb}[1][]{\graph{#1}^{\text{b}}}
-```
-
-</div>
-
 ## Idea
 
 This document extends the model in [part 1](part1.md), where we added
@@ -51,11 +27,11 @@ statistic, so we want the change statistic of the tie $i \to b$ to be
 exactly $e_{ib}$. In a directed network, this is impossible: the effect
 of $j$’s behavior on $i$ would depend on $y_{ij}$, the effect of $i$’s
 behavior on $j$ would depend on $y_{ji}$, and a single statistic
-$\s{\graph}$ forces both effects to be equal. The closest directed
-statistic, the number of friendship ties where both people do $b$, has
-change statistic $\sum_j (y_{ij} + y_{ji})\, y_{jb}$: it counts the
-friends $i$ nominates as well as those who nominate $i$, and it counts
-mutual friends twice.
+$s_{}\left(\boldsymbol{y}_{}\right)$ forces both effects to be equal.
+The closest directed statistic, the number of friendship ties where both
+people do $b$, has change statistic $\sum_j (y_{ij} + y_{ji})\, y_{jb}$:
+it counts the friends $i$ nominates as well as those who nominate $i$,
+and it counts mutual friends twice.
 
 In an undirected network, $y_{ij} = y_{ji}$, and the problem disappears,
 so model 2 treats friendship and behavior ties as undirected. Since ties
@@ -69,7 +45,7 @@ Exposure lives in the **triangle** $\{i, j, b\}$: $i$ and $j$ are
 friends, and both do $b$. Summing over people gives the statistic
 
 $$
-s_b(\graph) = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb},
+s_b(\boldsymbol{y}_{}) = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb},
 $$
 
 that is, the number of friendships in which both people engage in $b$.
@@ -356,7 +332,7 @@ $$
 
 where $e_{ib}$ is the number of $i$’s friends who do $b$. Each
 additional friend who does $b$ multiplies the odds that $i$ does $b$ by
-$\exp{\theta_{\text{exp},b}}$.
+$\text{exp}\left\{\theta_{\text{exp},b}\right\}$.
 
 The same statistic enters the friendship part of the model. For a
 person-person dyad, the change statistic of $s_b$ is $y_{ib}\, y_{jb}$,

@@ -10,30 +10,6 @@ network of people with two extra vertices that represent **behaviors**:
 smoking and drinking. A tie from person $i$ to the vertex `smoking`
 means that $i$ smokes.
 
-<div class="hidden">
-
-``` math
-\newcommand{\GRAPH}{\mathcal{Y}}
-\newcommand{\Graph}{\boldsymbol{Y}}
-\newcommand{\graph}[1][]{\boldsymbol{y}_{#1}}
-\newcommand{\par}[1][]{\boldsymbol{\theta}_{#1}}
-\newcommand{\Pr}[2][\GRAPH]{\text{P}_{#1}\left(#2\right)}
-\newcommand{\Prcond}[3][\GRAPH]{\Pr[#1]{#2 \mid #3}}
-\newcommand{\normconst}[2][\GRAPH]{\eta_{#1}\left(#2\right)}
-
-\newcommand{\s}[2][]{s_{#1}\left(#2\right)}
-
-\renewcommand{\exp}[1]{\text{exp}\left\{#1\right\}}
-\newcommand{\t}[1]{{#1}^\boldsymbol{t}}
-
-\newcommand{\Yg}[1][]{\Graph{#1}^{\text{g}}}
-\newcommand{\Yb}[1][]{\Graph{#1}^{\text{b}}}
-\newcommand{\yg}[1][]{\graph{#1}^{\text{g}}}
-\newcommand{\yb}[1][]{\graph{#1}^{\text{b}}}
-```
-
-</div>
-
 A single ERGM then can jointly model (a) the friendship network and (b)
 who engages in each behavior. To make it work, we need to restrict the
 support of the model so that:
@@ -43,13 +19,16 @@ support of the model so that:
   (adoption).
 
 $$
-\Pr{\Graph = \graph;\par} = \Pr{\Graph = \left\{\yg, \yb\right\};\par} = \frac{\exp{\t{\par}\s{\graph}}}{\normconst{\par}},
+\text{P}_{\mathcal{Y}}\left(\boldsymbol{Y}= \boldsymbol{y}_{};\boldsymbol{\theta}_{}\right) = \text{P}_{\mathcal{Y}}\left(\boldsymbol{Y}= \left\{\boldsymbol{y}_{}{}^{\text{g}}, \boldsymbol{y}_{}{}^{\text{b}}\right\};\boldsymbol{\theta}_{}\right) = \frac{\text{exp}\left\{{\boldsymbol{\theta}_{}}^{\boldsymbol{t}}s_{}\left(\boldsymbol{y}_{}\right)\right\}}{\eta_{\mathcal{Y}}\left(\boldsymbol{\theta}_{}\right)},
 $$
 
-where $\Graph \equiv \{\Yg, \Yb\}$, $\Yg$ stands for the network and
-$\Yb$ for the behaviors, $\s{}$ is the vector of statistics, and $\par$
-is the vector of coefficients. The support of the model is the set of
-all networks $\graph$ that satisfy the restrictions above. We impose the
+where
+$\boldsymbol{Y}\equiv \{\boldsymbol{Y}{}^{\text{g}}, \boldsymbol{Y}{}^{\text{b}}\}$,
+$\boldsymbol{Y}{}^{\text{g}}$ stands for the network and
+$\boldsymbol{Y}{}^{\text{b}}$ for the behaviors, $s_{}\left(\right)$ is
+the vector of statistics, and $\boldsymbol{\theta}_{}$ is the vector of
+coefficients. The support of the model is the set of all networks
+$\boldsymbol{y}_{}$ that satisfy the restrictions above. We impose the
 restrictions with offset terms whose coefficient is `-Inf`, which forces
 the MCMC sampling process to reject configurations where a behavior
 vertex sends a tie \[see the chapter “Using constraints in ERGMs” in

@@ -2,30 +2,6 @@
 George G. Vega Yon
 2026-12-01
 
-<div class="hidden">
-
-``` math
-\newcommand{\GRAPH}{\mathcal{Y}}
-\newcommand{\Graph}{\boldsymbol{Y}}
-\newcommand{\graph}[1][]{\boldsymbol{y}_{#1}}
-\newcommand{\par}[1][]{\boldsymbol{\theta}_{#1}}
-\newcommand{\Pr}[2][\GRAPH]{\text{P}_{#1}\left(#2\right)}
-\newcommand{\Prcond}[3][\GRAPH]{\Pr[#1]{#2 \mid #3}}
-\newcommand{\normconst}[2][\GRAPH]{\eta_{#1}\left(#2\right)}
-
-\newcommand{\s}[2][]{s_{#1}\left(#2\right)}
-
-\renewcommand{\exp}[1]{\text{exp}\left\{#1\right\}}
-\newcommand{\t}[1]{{#1}^\boldsymbol{t}}
-
-\newcommand{\Yg}[1][]{\Graph{#1}^{\text{g}}}
-\newcommand{\Yb}[1][]{\Graph{#1}^{\text{b}}}
-\newcommand{\yg}[1][]{\graph{#1}^{\text{g}}}
-\newcommand{\yb}[1][]{\graph{#1}^{\text{b}}}
-```
-
-</div>
-
 ## Idea
 
 This document extends model 2 from [part 2](part2.md), an undirected
@@ -43,7 +19,7 @@ model 2 can only show it through the exposure term. Model 3 adds one
 people who differ on $b$:
 
 $$
-m_b(\graph) = \sum_{i < j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert.
+m_b(\boldsymbol{y}_{}) = \sum_{i < j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert.
 $$
 
 Together with the exposure term, this gives each friendship a log-odds
@@ -56,12 +32,12 @@ tie that the model also explains.
 
 The non-match count is the two-path statistic that we [set aside in part
 2](part2.md#which-configuration-captures-exposure) minus twice the
-exposure statistic $s_b(\graph)$. A two-path $i - j - b$, with $i$ and
-$j$ friends, counts the friendship once if only $j$ does $b$ and twice
-if both do, so
+exposure statistic $s_b(\boldsymbol{y}_{})$. A two-path $i - j - b$,
+with $i$ and $j$ friends, counts the friendship once if only $j$ does
+$b$ and twice if both do, so
 
 $$
-m_b(\graph) = \underbrace{\sum_{i \neq j} y_{ij}\, y_{jb}}_{\text{two-paths } i - j - b} -\ 2\, s_b(\graph).
+m_b(\boldsymbol{y}_{}) = \underbrace{\sum_{i \neq j} y_{ij}\, y_{jb}}_{\text{two-paths } i - j - b} -\ 2\, s_b(\boldsymbol{y}_{}).
 $$
 
 We count the two-paths with 2-stars. On the network without the
