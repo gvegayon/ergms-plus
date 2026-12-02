@@ -1,0 +1,113 @@
+---
+format: gfm
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+<!-- README.md is generated from README.qmd. Edit README.qmd and run `make README.md`. -->
+
+```{r}
+#| label: read-helpers
+#| include: false
+# When rendering, knitr fills the empty chunk below with the `setup` section
+# of helper.R. When running the code interactively, source the file instead.
+if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
+```
+
+```{r}
+#| label: setup
+#| include: false
+```
+
+# ergms-plus
+
+Examples extending exponential random graph models (ERGMs) with the
+[`ergm`](https://cran.r-project.org/package=ergm) R package.
+
+## Behaviors as nodes
+
+What if behaviors were part of the network? We add two vertices, `smoking`
+and `drinking`, to a friendship network of 300 people. A tie from a person to
+`smoking` means that the person smokes. A single constrained ERGM can then
+model who is friends with whom and who engages in each behavior.
+
+| Part | Model | What it adds |
+|:-----|:------|:-------------|
+| [Part 1](part1.md) | Directed network | The idea, the constraint (behaviors send no ties), gender effects, co-occurrence of smoking and drinking, and diagnostics |
+| [Part 2](part2.md) | Undirected network | Peer exposure: whether a behavior clusters among friends, consistent with both influence and selection |
+| [Part 3](part3.md) | Undirected network | Behavioral homophily: whether friendships between people who differ on a behavior are less likely, plus a comparison of the three models |
+
+**Appendix:** [Part 4](part4.md) validates model 1 by refitting it as two separate ERGMs (friendship and behaviors) and recovering the same estimates.
+
+All parts use simulated data. Parts 1 to 3 each simulate a network with known
+coefficients and then check whether the model recovers them.
+
+### Results
+
+Estimates of the three models (standard errors in parentheses), grouped by the ties each statistic involves: friendships only, behavior ties only, or both. Only the mixed statistics link friendship and behavior, which is why model 1 can be split into two separate models ([part 4](part4.md)) and models 2 and 3 cannot.
+
+```{r}
+#| label: results-table
+# Estimates of models 1-3, loaded from results/ (render parts 1-3 first)
+fits <- lapply(c("fit1", "fit2", "fit3"), fit_or_load)
+
+tab <- texreg::matrixreg(
+  fits,
+  custom.coef.map    = coef_labels,
+  custom.model.names = c("Model 1", "Model 2", "Model 3"),
+  star.symbol        = "\\*",
+  output.type        = "ascii",
+  trim               = TRUE,
+  single.row         = TRUE,
+  include.aic        = FALSE,
+  include.bic        = FALSE,
+  include.loglik     = FALSE
+)
+colnames(tab) <- c("Statistic", tab[1, -1])
+tab <- tab[-1, ]
+
+# Group the statistics by the ties they involve
+groups <- list(
+  "Network"              = c("Edges", "Gender homophily"),
+  "Behavior"             = c(
+    "Smoking", "Drinking", "Female × smoking", "Female × drinking",
+    "Co-occurrence"
+  ),
+  "Network and behavior" = c(
+    "Exposure: smoking", "Exposure: drinking", "Non-match: smoking",
+    "Non-match: drinking"
+  )
+)
+stopifnot(setequal(unlist(groups), tab[, "Statistic"]))
+
+grouped <- do.call(rbind, lapply(names(groups), function(g) {
+  rbind(
+    c(paste0("***", g, "***"), rep("", ncol(tab) - 1)),
+    tab[match(groups[[g]], tab[, "Statistic"]), , drop = FALSE]
+  )
+}))
+grouped[grouped[, "Statistic"] == "Edges", "Statistic"] <- "Edges[^edges]"
+
+knitr::kable(grouped, row.names = FALSE)
+```
+
+\*\*\* p < 0.001; \*\* p < 0.01; \* p < 0.05. Each model was fitted on its own simulated network, so the columns show how the shared terms change across specifications, not a comparison of fit. The table is built from the cached fits in `results/`, the same ones as in [part 3](part3.md#comparing-the-three-models).
+
+[^edges]: `edges` counts every tie, so it is also the baseline for behavior ties: the smoking and drinking coefficients are relative to it.
+
+### Files
+
+- `README.qmd`: the source of this README, which builds the results table.
+- `part1.qmd` to `part4.qmd`: the sources. The rendered `.md`
+  files are the ones to read on GitHub.
+- `helper.R`: code shared across the parts.
+- `_macros.qmd`: LaTeX macros for the equations. Pandoc expands them when
+  rendering, because GitHub does not support `\newcommand`.
+- `results/`: cached model fits (not tracked). Delete a file to refit it.
+
+To render, run `make` (all parts and this README) or `make part1` (one part). Parts 3 and 4
+load the fits of earlier parts, and make renders those first. `make pdf`
+combines the four parts into `behaviors-as-nodes.pdf` with pandoc (not
+tracked; needs a LaTeX installation such as TinyTeX).

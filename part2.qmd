@@ -1,0 +1,229 @@
+---
+title: "Behaviors as nodes, part 2: peer exposure"
+author: "George G. Vega Yon"
+date: today
+format: gfm
+execute:
+  warning: false
+  message: false
+---
+
+{{< include _macros.qmd >}}
+
+```{r}
+#| label: read-helpers
+#| include: false
+# When rendering, knitr fills the empty chunks below with the sections of
+# helper.R. When running the code interactively, source the whole file instead.
+if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
+```
+
+```{r}
+#| label: setup
+#| include: false
+```
+
+```{r}
+#| label: build-network
+#| include: false
+```
+
+```{r}
+#| label: mixing-cells
+#| include: false
+```
+
+## Idea
+
+This document extends the model in [part 1](part1.md), where we added two vertices, `smoking` and `drinking`, to a network of 300 people and jointly modeled friendship and behavior with a constrained ERGM. Part 1 describes the setup, the vertex attributes (`type`, `group`, and `is_behavior`), and the terms we reuse here; the helper code is in `helper.R`.
+
+Model 1 treats each behavior as an individual trait. Model 2 adds **peer exposure**: a person is more likely to smoke (drink) the more of their friends smoke (drink). The exposure of person $i$ to behavior $b$ is the number of $i$'s friends who engage in $b$:
+
+$$
+e_{ib} = \sum_{j \neq i} y_{ij}\, y_{jb}.
+$$
+
+### Why the network is undirected
+
+A term enters the conditional log-odds of a tie through its change statistic, so we want the change statistic of the tie $i \to b$ to be exactly $e_{ib}$. In a directed network, this is impossible: the effect of $j$'s behavior on $i$ would depend on $y_{ij}$, the effect of $i$'s behavior on $j$ would depend on $y_{ji}$, and a single statistic $\s{\graph}$ forces both effects to be equal. The closest directed statistic, the number of friendship ties where both people do $b$, has change statistic $\sum_j (y_{ij} + y_{ji})\, y_{jb}$: it counts the friends $i$ nominates as well as those who nominate $i$, and it counts mutual friends twice.
+
+In an undirected network, $y_{ij} = y_{ji}$, and the problem disappears, so model 2 treats friendship and behavior ties as undirected. Since ties have no direction, we can no longer forbid behaviors from "sending" ties. Instead, the support of the model excludes the only tie that makes no sense: the one between `smoking` and `drinking`.
+
+### The exposure statistic
+
+An ERGM term is a count over the whole network, so we sum exposure over the people who engage in $b$:
+
+$$
+s_b(\graph) = \frac{1}{2} \sum_i y_{ib}\, e_{ib} = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb},
+$$
+
+that is, the number of friendships in which both people engage in $b$. Each of these friendships is counted once from each end in the first sum, hence the $\frac{1}{2}$. In the network, each one is a **triangle** $\lbrace i, j, b\rbrace$.
+
+What enters the conditional log-odds of a tie is the change statistic of $s_b$, not $s_b$ itself. Adding the tie $i - b$ closes one triangle for each friend of $i$ who does $b$, so the change statistic is exactly $e_{ib}$, the usual exposure: the number of $i$'s friends who have adopted $b$. It applies to every person, whether or not they do $b$:
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) = \dots + \theta_{\text{exp},b}\, e_{ib}.
+$$
+
+This mirrors a logistic regression of adoption on exposure, where the covariate $x_i$ enters the likelihood through $\sum_i y_i x_i$ and toggling $y_i$ changes that sum by $x_i$. The difference is that exposure depends on other people's behavior: when $i$ adopts $b$, each friend of $i$ who does $b$ also gains one unit of exposure, so the sum $\sum_i y_{ib}\, e_{ib}$ changes by $2\, e_{ib}$. The $\frac{1}{2}$ brings the change statistic back to $e_{ib}$.
+
+## Building the terms
+
+`ergm` has no term that counts only the triangles that contain a given vertex, but we can get them by differencing. `F(~triangle, filter)` counts the triangles on the subnetwork that keeps only the dyads that satisfy the filter. A filter can compare a dyad-level statistic with a value: for a dyad, `nodefactor("type", levels = "drinking")` is the number of its endpoints that are `drinking`, and `nodecov("is_behavior")` is the number of its endpoints that are behaviors.
+
+- `F(~triangle, ~nodefactor("type", levels = "drinking") == 0)` drops every tie to `drinking`. Its triangles are the person-only triangles plus the smoking-exposure triangles (no triangle contains both behaviors, because the tie between them is forbidden).
+- `F(~triangle, ~nodecov("is_behavior") == 0)` keeps only the ties between people.
+
+The difference, computed with `Sum()`, is the smoking exposure statistic. The drinking statistic is built the same way.
+
+The co-occurrence term also changes. In model 1, we counted out-2-stars on the ties pointing to behaviors. In the undirected network, the 2-stars on the person-behavior ties also include those centered on a behavior (two people who smoke). We remove them by subtracting the 2-stars on the network of smoking ties and on the network of drinking ties, which leaves the number of people who do both.
+
+The other terms carry over: `nodematch("group")` still counts friendships between people of the same gender, `nodefactor()` replaces `nodeifactor()` for the baseline prevalences, and `nodemix()` on an undirected network uses the symmetric mixing matrix, so we keep the same `female`-by-behavior cells from part 1. The constraint is an offset on the `drinking`-`smoking` cell of the `type` mixing matrix.
+
+```{r}
+#| label: model2-network
+```
+
+```{r}
+#| label: model2-formula
+```
+
+## Simulating data
+
+With `edges = -4.6` and gender homophily of 0.8, people have about five friends. We set both exposure coefficients to 0.3, so each friend who drinks multiplies the odds of drinking by about 1.35. Since exposure pushes prevalence up, the behavior intercepts are lower than in model 1.
+
+Exposure terms create a feedback loop: more adopters mean more exposure, which means more adopters, and every shared behavior also makes friendships more likely. With large exposure coefficients (or high baseline prevalence) the model is degenerate, and simulations jump to networks where most people smoke and drink. The values below sit safely below that point.
+
+```{r}
+#| label: simulate-model2
+true_coef2 <- c(
+  edges                = -4.6,
+  nodematch.gender     = 0.8,
+  nodefactor.smoking   = 2.6,
+  nodefactor.drinking  = 3.4,
+  mix.drinking.female  = -0.6,
+  mix.female.smoking   = -0.8,
+  cooccurrence         = 1.2,
+  exposure.smoking     = 0.3,
+  exposure.drinking    = 0.3,
+  offset.smoking.drink = -Inf
+)
+
+unet_sim <- simulate(
+  update(model2, unet ~ .),
+  coef    = unname(true_coef2),
+  seed    = 1,
+  control = control.simulate.formula(MCMC.burnin = 1e5)
+)
+
+summary(update(model2, unet_sim ~ .))
+```
+
+To validate the `Sum()` formulas, we compute the same statistics in pure R from the adjacency matrix and compare them with `summary()`. We compute exposure in two ways: as triangles, $\sum_{i<j} y_{ij}\, y_{ib}\, y_{jb}$, and from each person's number of friends who do $b$, $\frac{1}{2}\sum_i y_{ib}\, e_{ib}$ (each friendship between two people who do $b$ is counted once from each end, hence the $\frac{1}{2}$). Co-occurrence is the number of people who do both.
+
+```{r}
+#| label: check-exposure
+#| code-fold: true
+adj2    <- as.matrix(unet_sim)
+friends <- adj2[1:n_people, 1:n_people]
+smokes2 <- adj2[1:n_people, n_people + 1]
+drinks2 <- adj2[1:n_people, n_people + 2]
+
+# Exposure of each person: number of friends who smoke (drink)
+exp_smoke <- as.vector(friends %*% smokes2)
+exp_drink <- as.vector(friends %*% drinks2)
+
+stats2 <- summary(update(model2, unet_sim ~ .))
+
+knitr::kable(
+  data.frame(
+    ergm      = stats2[c(
+      "Sum~cooccurrence", "Sum~exposure.smoking", "Sum~exposure.drinking"
+    )],
+    triangles = c(
+      sum(smokes2 * drinks2),
+      sum(friends * outer(smokes2, smokes2)) / 2,
+      sum(friends * outer(drinks2, drinks2)) / 2
+    ),
+    neighbors = c(
+      NA,
+      sum(smokes2 * exp_smoke) / 2,
+      sum(drinks2 * exp_drink) / 2
+    )
+  ),
+  caption = "Statistics from ergm and computed in pure R"
+)
+```
+
+The prevalence by number of friends who engage in the behavior already shows the clustering:
+
+```{r}
+#| label: prevalence-by-exposure
+#| echo: false
+knitr::kable(
+  data.frame(
+    exposure      = c(0:2, "3+"),
+    smoking_rate  = sapply(0:3, \(k) mean(smokes2[pmin(exp_smoke, 3) == k])),
+    drinking_rate = sapply(0:3, \(k) mean(drinks2[pmin(exp_drink, 3) == k]))
+  ),
+  digits  = 2,
+  caption = "Prevalence by number of friends who engage in the behavior"
+)
+```
+
+## Fitting the model
+
+Network size matters for estimation. With 100 people, a small simulation study of this design failed to converge on several simulated networks, with both Monte Carlo MLE and stochastic approximation: with few smokers, the exposure statistics are small and sometimes extreme, and the estimates drift into the degenerate region. With 300 people, both methods converged on every simulated network and agreed closely, so we use the default method. As in part 1, `fit_or_load()` caches the fit in `results/fit2.rds`.
+
+```{r}
+#| label: fit-model2
+#| output: false
+fit2 <- fit_or_load(
+  "fit2",
+  ergm(
+    update(model2, unet_sim ~ .),
+    offset.coef = -Inf,
+    control     = control.ergm(seed = 4421)
+  )
+)
+```
+
+```{r}
+#| label: summary-model2
+#| echo: false
+ergm_table(fit2, custom.model.names = "Model 2")
+```
+
+```{r}
+#| label: compare-model2
+#| echo: false
+compare_coefs(fit2, true_coef2)
+```
+
+Like in part 1, the estimates are roughly in the right place; the main issue is with the `mix.group.female.smoking` coefficient, which has a larger bias compared to the other estimates. Nonetheless, the effect is not significant. At the same time, that statistic is the one with the lowest count: only 24 cases of female smokers in the network. 
+
+## Diagnostics
+
+```{r}
+#| label: gof-model2
+gof(fit2, GOF = ~ model)
+```
+
+## Interpretation
+
+For a person-behavior dyad, the conditional log-odds of [part 1](part1.md#interpretation) gain an exposure term:
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) =
+\theta_{\text{edges}} + \theta_{b} + \theta_{\text{female},b}\,\mathbf{1}(i\ \text{female}) +
+\theta_{\text{co}}\, y_{ib'} +
+\theta_{\text{exp},b}\, e_{ib},
+$$
+
+where $e_{ib}$ is the number of $i$'s friends who do $b$. Each additional friend who does $b$ multiplies the odds that $i$ does $b$ by $\exp{\theta_{\text{exp},b}}$.
+
+The same statistic enters the friendship part of the model. For a person-person dyad, the change statistic of $s_b$ is $y_{ib}\, y_{jb}$, so $\theta_{\text{exp},b}$ also raises the odds of a friendship between two people who both do $b$. In a single cross-section, peer influence (behavior follows friends) and selection (friends chosen by behavior) produce the same configuration, so $\theta_{\text{exp},b}$ measures how strongly behavior clusters in the network, not which of the two processes causes it. Separating them requires longitudinal data, for example, with temporal ERGMs or stochastic actor-oriented models.
+
+## What's next
+
+Model 2 compares friendships in which both people do $b$ against all other friendships. [Part 3](part3.md) separates friendships in which only one person does $b$ from those in which neither does, which measures behavioral homophily.

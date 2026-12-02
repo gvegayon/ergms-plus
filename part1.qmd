@@ -1,0 +1,222 @@
+---
+title: "Behaviors as nodes: a constrained ERGM for smoking and drinking"
+author: "George G. Vega Yon"
+date: today
+format: gfm
+execute:
+  warning: false
+  message: false
+---
+
+## Idea
+
+Exponential Random Graph Models (ERGMs) are usually fitted on networks where every vertex is the same kind of thing. Here we extend a social network of people with two extra vertices that represent **behaviors**: smoking and drinking. A tie from person $i$ to the vertex `smoking` means that $i$ smokes.
+
+
+{{< include _macros.qmd >}}
+
+A single ERGM then can jointly model (a) the friendship network and (b) who engages in each behavior. To make it work, we need to restrict the support of the model so that:
+
+- Behaviors cannot send ties, neither to people nor to each other.
+- People can send ties to people (friendship) and to behaviors (adoption).
+
+$$
+\Pr{\Graph = \graph;\par} = \Pr{\Graph = \left\lbrace\yg, \yb\right\rbrace;\par} = \frac{\exp{\t{\par}\s{\graph}}}{\normconst{\par}},
+$$
+
+where $\Graph \equiv \lbrace\Yg, \Yb\rbrace$, $\Yg$ stands for the network and $\Yb$ for the behaviors, $\s{}$ is the vector of statistics, and $\par$ is the vector of coefficients. The support of the model is the set of all networks $\graph$ that satisfy the restrictions above. We impose the restrictions with offset terms whose coefficient is `-Inf`, which forces the MCMC sampling process to reject configurations where a behavior vertex sends a tie [see the chapter "Using constraints in ERGMs" in *Applied Network Science with R*].
+
+Fitting these models takes a few minutes, so we save each fitted model to the `results/` folder. When re-rendering, a model is loaded from there if its file exists, and fitted (and saved) otherwise. The files are not tied to the code, so after changing a model or its data, delete the corresponding file (or the whole folder) to refit it.
+
+The model has the following terms:
+
+| Term | What it captures |
+|:-----|:-----------------|
+| `edges` | Baseline density of the friendship network |
+| `nodematch("group")` | Gender homophily in friendship (a person and a behavior never match) |
+| `nodeifactor("type")` | Baseline prevalence of smoking and drinking (people as reference) |
+| `nodemix("group")` | Gender differences in smoking and drinking (males as reference) |
+| `F(~ostar(2), ~nodeicov("is_behavior"))` | Co-occurrence: people who both smoke and drink |
+| `offset(nodeofactor("type"))` | Constraint: behaviors send no ties (`-Inf`) |
+
+## Setup
+
+```{r}
+#| label: read-helpers
+#| include: false
+# When rendering, knitr fills the empty chunks below with the sections of
+# helper.R. When running the code interactively, source the whole file instead.
+if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
+```
+
+```{r}
+#| label: setup
+#| echo: false
+```
+
+The first 300 vertices are people; vertex 301 is `smoking` and vertex 302 is `drinking`. We create the vertex attributes that the terms use:
+
+- `type`: `"person"`, `"smoking"`, or `"drinking"`.
+- `group`: gender for people (`"female"`, `"male"`) and the behavior name for the behavior vertices. Crossing gender with behavior in a single mixing matrix gives us the gender effects.
+- `is_behavior`: 1 for the behavior vertices, used to filter the network.
+
+```{r}
+#| label: build-network
+```
+
+### Gender and behavior
+
+`nodemix("group")` returns one statistic per cell of the (directed) `group` $\times$ `group` mixing matrix. We keep only the `female -> smoking` and `female -> drinking` cells, so males are the reference category. The `levels2` argument takes a logical matrix whose rows and columns follow the sorted levels of the attribute.
+
+```{r}
+#| label: mixing-cells
+```
+
+### Co-occurrence of smoking and drinking
+
+The number of people who both smoke and drink is the number of out-2-stars centered on a person whose two endpoints are the behaviors. The `F()` operator evaluates `ostar(2)` on the network that keeps only ties pointing to a behavior vertex, which is exactly that count. This is the only dyad-dependent behavior term, so the model needs MCMC.
+
+### Constraint
+
+`offset(nodeofactor("type", levels = c("smoking", "drinking")))` counts ties sent by each behavior vertex. Fixing both coefficients at `-Inf` rules them out.[^fixallbut]
+
+[^fixallbut]: Alternatively, we could use the `fixallbut()` constraint operator to forbid all ties sent by behaviors. Haven't tried it yet.
+
+```{r}
+#| label: formula
+```
+
+## Simulating data
+
+We choose parameters that give a sparse friendship network with gender homophily, a smoking prevalence with lower rates among females, and a positive association between smoking and drinking. The coefficients follow the order of the statistics in `summary()` (note that `nodemix` lists the `female -> drinking` cell before `female -> smoking`); the names are for our reference, so we drop them before simulating.
+
+```{r}
+#| label: simulate
+```
+
+The offset statistics are zero: behaviors sent no ties. Let's look at the behaviors by gender.
+
+```{r}
+#| label: describe
+adj      <- as.matrix(net_sim)
+smokes   <- adj[1:n_people, n_people + 1]
+drinks   <- adj[1:n_people, n_people + 2]
+
+aggregate(
+  cbind(smokes, drinks, both = smokes * drinks) ~ gender,
+  data = data.frame(smokes, drinks, gender),
+  FUN  = mean
+)
+```
+
+To avoid overcrowding the figure, we dropped the two behavior vertices and show each person's behaviors through the shape of their vertex. The `vertex.sides` and `vertex.rot` arguments of `plot.network()` draw each vertex as a regular polygon with the given number of sides, rotated by the given angle in degrees.
+
+```{r}
+#| label: plot
+#| fig-width: 7
+#| fig-height: 7
+#| code-fold: true
+friendship <- get.inducedSubgraph(net_sim, 1:n_people)
+
+# 1 = neither, 2 = smokes only, 3 = drinks only, 4 = both
+behavior <- 1 + smokes + 2 * drinks
+shapes   <- data.frame(
+  label = c("Neither", "Smokes", "Drinks", "Smokes and drinks"),
+  sides = c(4, 3, 3, 4),
+  rot   = c(45, 90, 270, 0),
+  pch   = c(22, 24, 25, 23)
+)
+
+vcol <- ifelse(gender == "female", "steelblue", "gold")
+
+plot(
+  friendship,
+  vertex.col    = vcol,
+  vertex.sides  = shapes$sides[behavior],
+  vertex.rot    = shapes$rot[behavior],
+  vertex.cex    = 1.2,
+  edge.col      = adjustcolor("gray40", alpha.f = 0.3),
+  arrowhead.cex = 0.5
+)
+legend(
+  "topleft",
+  legend = c("Female", "Male", shapes$label),
+  pch    = c(16, 16, shapes$pch),
+  col    = c("steelblue", "gold", rep("black", 4)),
+  pt.bg  = "gray80",
+  pt.cex = 1.3,
+  bty    = "n"
+)
+```
+
+## Fitting the model
+
+We fit the model on the simulated network, fixing the offsets at `-Inf`. The `fit_or_load()` function saves the fitted model to `results/fit1.rds` so we can load it later without refitting (to save time).
+
+```{r}
+#| label: fit
+fit <- fit_or_load(
+  "fit1",
+  ergm(
+    update(model, net_sim ~ .),
+    offset.coef = c(-Inf, -Inf),
+    control     = control.ergm(seed = 8812)
+  )
+)
+
+ergm_table(fit, custom.model.names = "Model 1")
+```
+
+Comparing the estimates with the true values:
+
+```{r}
+#| label: compare
+#| echo: false
+compare_coefs(fit, true_coef)
+```
+
+Overall, the model does an OK job recovering the true coefficients. The gender-based prevalence effects are hard to estimate because the number of females who smoke or drink is small (22 and 27, respectively). Nonetheless, the co-occurrence effect is strong enough to be detected. All values are close to the true values with this small network.
+
+## Diagnostics
+
+```{r}
+#| label: mcmc-diagnostics
+#| fig-width: 8
+#| fig-height: 8
+mcmc.diagnostics(fit, which = "plots")
+```
+
+```{r}
+#| label: gof
+#| fig-width: 8
+#| fig-height: 4
+gof_fit <- gof(fit, GOF = ~ model)
+gof_fit
+```
+
+Simulations from the fitted model respect the constraint:
+
+```{r}
+#| label: check-constraint
+sims <- simulate(fit, nsim = 100, output = "stats", seed = 77)
+colSums(sims[, grepl("offset|nodeofactor", colnames(sims)), drop = FALSE])
+```
+
+## Interpretation
+
+For a person-to-behavior dyad, the conditional log-odds of adopting the behavior are
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) =
+\theta_{\text{edges}} + \theta_{b} + \theta_{\text{female},b}\,\mathbf{1}(i\ \text{female}) +
+\theta_{\text{co}}\, y_{ib'},
+$$
+
+where $b$ is one behavior and $b'$ is the other. The `nodematch` term never enters this expression because a person and a behavior never share a `group`. The co-occurrence coefficient $\theta_{\text{co}}$ is the log odds ratio of engaging in one behavior given the other.
+
+## What's next
+
+The model above treats each behavior as an individual trait: it accounts for gender and for the other behavior, but not for what a person's friends do. Two companion documents extend it:
+
+- [Model 2: peer exposure](part2.md) adds terms for the number of friends who engage in each behavior. This requires an undirected network.
+- [Model 3: behavioral homophily](part3.md) adds terms for friendships between people who differ on a behavior, and compares the three models.
