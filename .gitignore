@@ -6,3 +6,6 @@
 .DS_Store
 !*_files/figure-commonmark/
 fit4-behavior.rds
+
+behaviors-as-nodes.pdf
+.pdf-build/

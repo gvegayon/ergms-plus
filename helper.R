@@ -2,14 +2,15 @@
 #
 # - part1.qmd (model 1: the directed model)
 # - part2.qmd (model 2: peer exposure)
-# - part3.qmd (model 3: behavior mismatch)
+# - part3.qmd (model 3: behavioral homophily)
 # - part4.qmd (validation of model 1)
 #
 # The documents read this file with knitr::read_chunk(). Each section marked
 # with `## ---- <label>` becomes the code of the empty chunk with the same label,
 # so a document can show it or run it silently (`include: false`). Run the
 # sections in order: `build-network` draws the genders from the random seed set
-# in `setup`.
+# in `setup`. When running a document interactively, source this whole file
+# instead (the documents do this when `interactive()` is TRUE).
 
 ## ---- setup
 library(ergm)

@@ -1,5 +1,5 @@
 ---
-title: "Behaviors as nodes, part 3: controlling for behavior mismatch"
+title: "Behaviors as nodes, part 3: behavioral homophily"
 author: "George G. Vega Yon"
 date: today
 format: gfm
@@ -13,7 +13,9 @@ execute:
 ```{r}
 #| label: read-helpers
 #| include: false
-knitr::read_chunk("helper.R")
+# When rendering, knitr fills the empty chunks below with the sections of
+# helper.R. When running the code interactively, source the whole file instead.
+if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
 ```
 
 ```{r}
@@ -45,17 +47,19 @@ knitr::read_chunk("helper.R")
 
 This document extends model 2 from [part 2](part2.md), an undirected ERGM in which smoking and drinking are vertices, and exposure terms count the friendships where both people engage in a behavior. See [part 1](part1.md) for the setup and part 2 for the exposure terms; model 3 reuses both from `helper.R`.
 
-In model 2, the friendship part of the model compares friendships where both people do $b$ against all other friendships, so friendships where neither does $b$ and friendships where only one does $b$ share the same baseline. If people who do $b$ and people who don't avoid each other, model 2 can only show it through the exposure term. Model 3 adds one **non-match** term per behavior, which counts the friendships between people who differ on $b$:
+In model 2, the friendship part of the model compares friendships where both people do $b$ against all other friendships, so friendships where neither does $b$ and friendships where only one does $b$ share the same baseline. If people who do $b$ and people who don't avoid each other (**behavioral homophily**), model 2 can only show it through the exposure term. Model 3 adds one **non-match** term per behavior, which counts the friendships between people who differ on $b$:
 
 $$
 m_b(\graph) = \sum_{i < j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert.
 $$
 
-Together with the exposure term, this gives each friendship a log-odds shift by behavior: 0 if neither friend does $b$, $\theta_{\text{nm},b}$ if exactly one does, and $\theta_{\text{exp},b}$ if both do. This works like `nodemix()` on a behavior attribute, except that the behavior is a tie that the model also explains.
+Together with the exposure term, this gives each friendship a log-odds shift by behavior: 0 if neither friend does $b$, $\theta_{\text{nm},b}$ if exactly one does, and $\theta_{\text{exp},b}$ if both do. This is the usual way to measure homophily on an attribute, as with `nodemix()`, except that here the attribute is a tie that the model also explains. A negative $\theta_{\text{nm},b}$ means behavioral homophily: friendships between people who differ on $b$ are less likely. A positive one would mean heterophily.
+
+Like the exposure term, the non-match term is symmetric: it enters both the friendship ties and the behavior ties. The homophily reading above is the friendship side; the [next section](#what-the-non-match-term-does-to-adoption) shows the behavior side, where friends who don't do $b$ pull a person away from it. So, as with exposure, $\theta_{\text{nm},b}$ describes how behavior and friendship line up in the network, not whether selection or influence produces it (see the [interpretation in part 2](part2.md#interpretation)).
 
 ## Building the term
 
-The non-match count is the two-path statistic that we [set aside in part 2](part2.md#which-configuration-captures-exposure) minus twice the exposure statistic $s_b(\graph)$. A two-path $i - j - b$, with $i$ and $j$ friends, counts the friendship once if only $j$ does $b$ and twice if both do, so
+The non-match count is the number of two-paths $i - j - b$, with $i$ and $j$ friends, minus twice the [exposure statistic](part2.md#the-exposure-statistic) $s_b(\graph)$. A friendship forms one two-path ending in $b$ if only one of the two friends does $b$, and two if both do, so
 
 $$
 m_b(\graph) = \underbrace{\sum_{i \neq j} y_{ij}\, y_{jb}}_{\text{two-paths } i - j - b} -\ 2\, s_b(\graph).
@@ -109,7 +113,7 @@ $$
 (\theta_{\text{exp},b} - \theta_{\text{nm},b})\, e_{ib}.
 $$
 
-Each friend who doesn't do $b$ adds $\theta_{\text{nm},b}$, and each friend who does adds $\theta_{\text{exp},b} - \theta_{\text{nm},b}$. With a negative $\theta_{\text{nm},b}$, a friend who does $b$ pulls $i$ toward $b$ more strongly than in model 2, and a friend who doesn't pulls $i$ away from it.
+Each friend who doesn't do $b$ adds $\theta_{\text{nm},b}$, and each friend who does adds $\theta_{\text{exp},b} - \theta_{\text{nm},b}$. With a negative $\theta_{\text{nm},b}$, a friend who does $b$ pulls $i$ toward $b$ more strongly than in model 2, and a friend who doesn't pulls $i$ away from it. This is the influence reading of the same coefficient that, on the friendship side, measures homophily.
 
 ## Simulating data
 
@@ -142,7 +146,11 @@ unet_sim3 <- simulate(
 summary(update(model3, unet_sim3 ~ .))
 ```
 
-The non-match statistics match a direct count from the adjacency matrix:
+As in [part 2](part2.md#simulating-data), we validate the `Sum()` formulas by computing the non-match statistics in pure R from the adjacency matrix and comparing them with `summary()`. We compute them in three ways:
+
+- **Definition:** friendships between people who differ on $b$, $\sum_{i<j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert$.
+- **Two-paths:** what the `Sum()` formula computes, two-paths $i - j - b$ minus twice the exposure statistic. The number of two-paths ending in $b$ is $\sum_j y_{jb}\, d_j$, the number of friends of each person who does $b$, summed.
+- **Neighbors:** friends who don't do $b$, counted from each person who does, $\sum_i y_{ib}\, (d_i - e_{ib})$. A mismatched friendship has exactly one end that does $b$, so it is counted once, and there is no $\frac{1}{2}$.
 
 ```{r}
 #| label: check-nonmatch
@@ -152,13 +160,38 @@ friends <- adj3[1:n_people, 1:n_people]
 smokes3 <- adj3[1:n_people, n_people + 1]
 drinks3 <- adj3[1:n_people, n_people + 2]
 
-c(
-  prevalence.smoking  = mean(smokes3),
-  prevalence.drinking = mean(drinks3),
-  nonmatch.smoking    = sum(friends * outer(smokes3, smokes3, "!=")) / 2,
-  nonmatch.drinking   = sum(friends * outer(drinks3, drinks3, "!=")) / 2
+# Number of friends (d) and exposure (e) of each person
+deg       <- rowSums(friends)
+exp_smoke <- as.vector(friends %*% smokes3)
+exp_drink <- as.vector(friends %*% drinks3)
+
+# Exposure statistics, as in part 2
+expo_smoke <- sum(smokes3 * exp_smoke) / 2
+expo_drink <- sum(drinks3 * exp_drink) / 2
+
+stats3 <- summary(update(model3, unet_sim3 ~ .))
+
+knitr::kable(
+  data.frame(
+    ergm       = stats3[c("Sum~nonmatch.smoking", "Sum~nonmatch.drinking")],
+    definition = c(
+      sum(friends * outer(smokes3, smokes3, "!=")) / 2,
+      sum(friends * outer(drinks3, drinks3, "!=")) / 2
+    ),
+    two_paths  = c(
+      sum(smokes3 * deg) - 2 * expo_smoke,
+      sum(drinks3 * deg) - 2 * expo_drink
+    ),
+    neighbors  = c(
+      sum(smokes3 * (deg - exp_smoke)),
+      sum(drinks3 * (deg - exp_drink))
+    )
+  ),
+  caption = "Non-match statistics from ergm and computed in pure R"
 )
 ```
+
+For reference, `r round(100 * mean(smokes3))`% of people smoke and `r round(100 * mean(drinks3))`% drink in the simulated network.
 
 ## Fitting the model
 

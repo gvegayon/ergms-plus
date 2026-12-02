@@ -1,4 +1,4 @@
-# Behaviors as nodes, part 3: controlling for behavior mismatch
+# Behaviors as nodes, part 3: behavioral homophily
 George G. Vega Yon
 2026-12-01
 
@@ -13,10 +13,10 @@ reuses both from `helper.R`.
 In model 2, the friendship part of the model compares friendships where
 both people do $b$ against all other friendships, so friendships where
 neither does $b$ and friendships where only one does $b$ share the same
-baseline. If people who do $b$ and people who don’t avoid each other,
-model 2 can only show it through the exposure term. Model 3 adds one
-**non-match** term per behavior, which counts the friendships between
-people who differ on $b$:
+baseline. If people who do $b$ and people who don’t avoid each other
+(**behavioral homophily**), model 2 can only show it through the
+exposure term. Model 3 adds one **non-match** term per behavior, which
+counts the friendships between people who differ on $b$:
 
 $$
 m_b(\boldsymbol{y}_{}) = \sum_{i < j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert.
@@ -24,17 +24,30 @@ $$
 
 Together with the exposure term, this gives each friendship a log-odds
 shift by behavior: 0 if neither friend does $b$, $\theta_{\text{nm},b}$
-if exactly one does, and $\theta_{\text{exp},b}$ if both do. This works
-like `nodemix()` on a behavior attribute, except that the behavior is a
-tie that the model also explains.
+if exactly one does, and $\theta_{\text{exp},b}$ if both do. This is the
+usual way to measure homophily on an attribute, as with `nodemix()`,
+except that here the attribute is a tie that the model also explains. A
+negative $\theta_{\text{nm},b}$ means behavioral homophily: friendships
+between people who differ on $b$ are less likely. A positive one would
+mean heterophily.
+
+Like the exposure term, the non-match term is symmetric: it enters both
+the friendship ties and the behavior ties. The homophily reading above
+is the friendship side; the [next
+section](#what-the-non-match-term-does-to-adoption) shows the behavior
+side, where friends who don’t do $b$ pull a person away from it. So, as
+with exposure, $\theta_{\text{nm},b}$ describes how behavior and
+friendship line up in the network, not whether selection or influence
+produces it (see the [interpretation in part
+2](part2.md#interpretation)).
 
 ## Building the term
 
-The non-match count is the two-path statistic that we [set aside in part
-2](part2.md#which-configuration-captures-exposure) minus twice the
-exposure statistic $s_b(\boldsymbol{y}_{})$. A two-path $i - j - b$,
-with $i$ and $j$ friends, counts the friendship once if only $j$ does
-$b$ and twice if both do, so
+The non-match count is the number of two-paths $i - j - b$, with $i$ and
+$j$ friends, minus twice the [exposure
+statistic](part2.md#the-exposure-statistic) $s_b(\boldsymbol{y}_{})$. A
+friendship forms one two-path ending in $b$ if only one of the two
+friends does $b$, and two if both do, so
 
 $$
 m_b(\boldsymbol{y}_{}) = \underbrace{\sum_{i \neq j} y_{ij}\, y_{jb}}_{\text{two-paths } i - j - b} -\ 2\, s_b(\boldsymbol{y}_{}).
@@ -100,7 +113,8 @@ Each friend who doesn’t do $b$ adds $\theta_{\text{nm},b}$, and each
 friend who does adds $\theta_{\text{exp},b} - \theta_{\text{nm},b}$.
 With a negative $\theta_{\text{nm},b}$, a friend who does $b$ pulls $i$
 toward $b$ more strongly than in model 2, and a friend who doesn’t pulls
-$i$ away from it.
+$i$ away from it. This is the influence reading of the same coefficient
+that, on the friendship side, measures homophily.
 
 ## Simulating data
 
@@ -150,7 +164,21 @@ summary(update(model3, unet_sim3 ~ .))
                 Sum~nonmatch.drinking offset(mix.type.drinking.smoking) 
                                   247                                 0 
 
-The non-match statistics match a direct count from the adjacency matrix:
+As in [part 2](part2.md#simulating-data), we validate the `Sum()`
+formulas by computing the non-match statistics in pure R from the
+adjacency matrix and comparing them with `summary()`. We compute them in
+three ways:
+
+- **Definition:** friendships between people who differ on $b$,
+  $\sum_{i<j} y_{ij}\, \lvert y_{ib} - y_{jb} \rvert$.
+- **Two-paths:** what the `Sum()` formula computes, two-paths
+  $i - j - b$ minus twice the exposure statistic. The number of
+  two-paths ending in $b$ is $\sum_j y_{jb}\, d_j$, the number of
+  friends of each person who does $b$, summed.
+- **Neighbors:** friends who don’t do $b$, counted from each person who
+  does, $\sum_i y_{ib}\, (d_i - e_{ib})$. A mismatched friendship has
+  exactly one end that does $b$, so it is counted once, and there is no
+  $\frac{1}{2}$.
 
 <details class="code-fold">
 <summary>Code</summary>
@@ -161,18 +189,48 @@ friends <- adj3[1:n_people, 1:n_people]
 smokes3 <- adj3[1:n_people, n_people + 1]
 drinks3 <- adj3[1:n_people, n_people + 2]
 
-c(
-  prevalence.smoking  = mean(smokes3),
-  prevalence.drinking = mean(drinks3),
-  nonmatch.smoking    = sum(friends * outer(smokes3, smokes3, "!=")) / 2,
-  nonmatch.drinking   = sum(friends * outer(drinks3, drinks3, "!=")) / 2
+# Number of friends (d) and exposure (e) of each person
+deg       <- rowSums(friends)
+exp_smoke <- as.vector(friends %*% smokes3)
+exp_drink <- as.vector(friends %*% drinks3)
+
+# Exposure statistics, as in part 2
+expo_smoke <- sum(smokes3 * exp_smoke) / 2
+expo_drink <- sum(drinks3 * exp_drink) / 2
+
+stats3 <- summary(update(model3, unet_sim3 ~ .))
+
+knitr::kable(
+  data.frame(
+    ergm       = stats3[c("Sum~nonmatch.smoking", "Sum~nonmatch.drinking")],
+    definition = c(
+      sum(friends * outer(smokes3, smokes3, "!=")) / 2,
+      sum(friends * outer(drinks3, drinks3, "!=")) / 2
+    ),
+    two_paths  = c(
+      sum(smokes3 * deg) - 2 * expo_smoke,
+      sum(drinks3 * deg) - 2 * expo_drink
+    ),
+    neighbors  = c(
+      sum(smokes3 * (deg - exp_smoke)),
+      sum(drinks3 * (deg - exp_drink))
+    )
+  ),
+  caption = "Non-match statistics from ergm and computed in pure R"
 )
 ```
 
 </details>
 
-     prevalence.smoking prevalence.drinking    nonmatch.smoking   nonmatch.drinking 
-              0.2866667           0.3466667         226.0000000         247.0000000 
+|                       | ergm | definition | two_paths | neighbors |
+|:----------------------|-----:|-----------:|----------:|----------:|
+| Sum~nonmatch.smoking  |  226 |        226 |       226 |       226 |
+| Sum~nonmatch.drinking |  247 |        247 |       247 |       247 |
+
+Non-match statistics from ergm and computed in pure R
+
+For reference, 29% of people smoke and 35% drink in the simulated
+network.
 
 ## Fitting the model
 

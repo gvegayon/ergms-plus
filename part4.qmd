@@ -13,7 +13,9 @@ execute:
 ```{r}
 #| label: read-helpers
 #| include: false
-knitr::read_chunk("helper.R")
+# When rendering, knitr fills the empty chunks below with the sections of
+# helper.R. When running the code interactively, source the whole file instead.
+if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
 ```
 
 ```{r}

@@ -363,7 +363,7 @@ friends do. Two companion documents extend it:
 - [Model 2: peer exposure](part2.md) adds terms for the number of
   friends who engage in each behavior. This requires an undirected
   network.
-- [Model 3: behavior mismatch](part3.md) adds terms for friendships
+- [Model 3: behavioral homophily](part3.md) adds terms for friendships
   between people who differ on a behavior, and compares the three
   models.
 

@@ -39,25 +39,37 @@ have no direction, we can no longer forbid behaviors from “sending”
 ties. Instead, the support of the model excludes the only tie that makes
 no sense: the one between `smoking` and `drinking`.
 
-### Which configuration captures exposure?
+### The exposure statistic
 
-Exposure lives in the **triangle** $\lbrace i, j, b\rbrace$: $i$ and $j$
-are friends, and both do $b$. Summing over people gives the statistic
+An ERGM term is a count over the whole network, so we sum exposure over
+the people who engage in $b$:
 
 $$
-s_b(\boldsymbol{y}_{}) = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb},
+s_b(\boldsymbol{y}_{}) = \frac{1}{2} \sum_i y_{ib}\, e_{ib} = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb},
 $$
 
 that is, the number of friendships in which both people engage in $b$.
-Adding the tie $i - b$ closes one triangle for each friend of $i$ who
-does $b$, so the change statistic is exactly $e_{ib}$.
+Each of these friendships is counted once from each end in the first
+sum, hence the $\frac{1}{2}$. In the network, each one is a **triangle**
+$\lbrace i, j, b\rbrace$.
 
-A tempting alternative is to count two-paths that end in a behavior
-($i - j - b$). That statistic equals $\sum_j y_{jb}\, \text{degree}_j$,
-the popularity of the people who do $b$. Adding the tie $i - b$ changes
-it by $i$’s degree, whatever $i$’s friends do, so it measures whether
-popular people adopt $b$, not exposure. We compare both counts on the
-simulated network [below](#simulating-data).
+What enters the conditional log-odds of a tie is the change statistic of
+$s_b$, not $s_b$ itself. Adding the tie $i - b$ closes one triangle for
+each friend of $i$ who does $b$, so the change statistic is exactly
+$e_{ib}$, the usual exposure: the number of $i$’s friends who have
+adopted $b$. It applies to every person, whether or not they do $b$:
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) = \dots + \theta_{\text{exp},b}\, e_{ib}.
+$$
+
+This mirrors a logistic regression of adoption on exposure, where the
+covariate $x_i$ enters the likelihood through $\sum_i y_i x_i$ and
+toggling $y_i$ changes that sum by $x_i$. The difference is that
+exposure depends on other people’s behavior: when $i$ adopts $b$, each
+friend of $i$ who does $b$ also gains one unit of exposure, so the sum
+$\sum_i y_{ib}\, e_{ib}$ changes by $2\, e_{ib}$. The $\frac{1}{2}$
+brings the change statistic back to $e_{ib}$.
 
 ## Building the terms
 
@@ -196,12 +208,13 @@ summary(update(model2, unet_sim ~ .))
                 Sum~exposure.drinking offset(mix.type.drinking.smoking) 
                                   109                                 0 
 
-As a sanity check, the statistics match a direct computation from the
-adjacency matrix. Each friendship between two people who do $b$ is
-counted once from each end, so the sum of the individual exposures of
-the people who do $b$ is twice the exposure statistic. The last two
-entries show how different the two-path count from the previous section
-is from that sum for drinking:
+To validate the `Sum()` formulas, we compute the same statistics in pure
+R from the adjacency matrix and compare them with `summary()`. We
+compute exposure in two ways: as triangles,
+$\sum_{i<j} y_{ij}\, y_{ib}\, y_{jb}$, and from each person’s number of
+friends who do $b$, $\frac{1}{2}\sum_i y_{ib}\, e_{ib}$ (each friendship
+between two people who do $b$ is counted once from each end, hence the
+$\frac{1}{2}$). Co-occurrence is the number of people who do both.
 
 <details class="code-fold">
 <summary>Code</summary>
@@ -212,25 +225,41 @@ friends <- adj2[1:n_people, 1:n_people]
 smokes2 <- adj2[1:n_people, n_people + 1]
 drinks2 <- adj2[1:n_people, n_people + 2]
 
-# Individual exposures: number of friends who smoke (drink)
+# Exposure of each person: number of friends who smoke (drink)
 exp_smoke <- as.vector(friends %*% smokes2)
 exp_drink <- as.vector(friends %*% drinks2)
 
-c(
-  cooccurrence          = sum(smokes2 * drinks2),
-  exposure.smoking      = sum(smokes2 * exp_smoke) / 2,
-  exposure.drinking     = sum(drinks2 * exp_drink) / 2,
-  twopath.drinking      = sum(drinks2 * rowSums(friends)),
-  sum.exposure.drinking = sum(drinks2 * exp_drink)
+stats2 <- summary(update(model2, unet_sim ~ .))
+
+knitr::kable(
+  data.frame(
+    ergm      = stats2[c(
+      "Sum~cooccurrence", "Sum~exposure.smoking", "Sum~exposure.drinking"
+    )],
+    triangles = c(
+      sum(smokes2 * drinks2),
+      sum(friends * outer(smokes2, smokes2)) / 2,
+      sum(friends * outer(drinks2, drinks2)) / 2
+    ),
+    neighbors = c(
+      NA,
+      sum(smokes2 * exp_smoke) / 2,
+      sum(drinks2 * exp_drink) / 2
+    )
+  ),
+  caption = "Statistics from ergm and computed in pure R"
 )
 ```
 
 </details>
 
-             cooccurrence      exposure.smoking     exposure.drinking 
-                       33                    45                   109 
-         twopath.drinking sum.exposure.drinking 
-                      549                   218 
+|                       | ergm | triangles | neighbors |
+|:----------------------|-----:|----------:|----------:|
+| Sum~cooccurrence      |   33 |        33 |        NA |
+| Sum~exposure.smoking  |   45 |        45 |        45 |
+| Sum~exposure.drinking |  109 |       109 |       109 |
+
+Statistics from ergm and computed in pure R
 
 The prevalence by number of friends who engage in the behavior already
 shows the clustering:
@@ -299,6 +328,12 @@ Standard errors in parentheses. \*\*\* p \< 0.001; \*\* p \< 0.01; \* p
 
 Comparison of true and estimated coefficients
 
+Like in part 1, the estimates are roughly in the right place; the main
+issue is with the `mix.group.female.smoking` coefficient, which has a
+larger bias compared to the other estimates. Nonetheless, the effect is
+not significant. At the same time, that statistic is the one with the
+lowest count: only 24 cases of female smokers in the network.
+
 ## Diagnostics
 
 ``` r
@@ -348,4 +383,5 @@ example, with temporal ERGMs or stochastic actor-oriented models.
 
 Model 2 compares friendships in which both people do $b$ against all
 other friendships. [Part 3](part3.md) separates friendships in which
-only one person does $b$ from those in which neither does.
+only one person does $b$ from those in which neither does, which
+measures behavioral homophily.

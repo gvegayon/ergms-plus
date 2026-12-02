@@ -44,7 +44,9 @@ The model has the following terms:
 ```{r}
 #| label: read-helpers
 #| include: false
-knitr::read_chunk("helper.R")
+# When rendering, knitr fills the empty chunks below with the sections of
+# helper.R. When running the code interactively, source the whole file instead.
+if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
 ```
 
 ```{r}
@@ -217,4 +219,4 @@ where $b$ is one behavior and $b'$ is the other. The `nodematch` term never ente
 The model above treats each behavior as an individual trait: it accounts for gender and for the other behavior, but not for what a person's friends do. Two companion documents extend it:
 
 - [Model 2: peer exposure](part2.md) adds terms for the number of friends who engage in each behavior. This requires an undirected network.
-- [Model 3: behavior mismatch](part3.md) adds terms for friendships between people who differ on a behavior, and compares the three models.
+- [Model 3: behavioral homophily](part3.md) adds terms for friendships between people who differ on a behavior, and compares the three models.
