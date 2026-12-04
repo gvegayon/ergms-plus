@@ -1,6 +1,6 @@
 # Behaviors as nodes, part 2: peer exposure
 George G. Vega Yon
-2026-12-01
+2026-12-03
 
 ## Idea
 
@@ -92,12 +92,31 @@ behaviors.
 The difference, computed with `Sum()`, is the smoking exposure
 statistic. The drinking statistic is built the same way.
 
+The figure below shows the steps on a toy network with three people, A,
+B, and C, who are all friends. A and C smoke and drink; B only drinks.
+(a) Dropping the ties to drinking leaves two triangles, A-B-C and
+A-C-smoking. (b) A-B-C is among people only. (c) The difference, 1, is
+the friendship A-C, the only one between two smokers.
+
+![Smoking exposure on the toy network: triangles without the drinking
+ties, minus the triangles among people.](figures/exposure.svg)
+
 The co-occurrence term also changes. In model 1, we counted out-2-stars
 on the ties pointing to behaviors. In the undirected network, the
 2-stars on the person-behavior ties also include those centered on a
 behavior (two people who smoke). We remove them by subtracting the
 2-stars on the network of smoking ties and on the network of drinking
 ties, which leaves the number of people who do both.
+
+On the toy network (figure below): (a) the filter
+`nodecov("is_behavior") == 1` keeps the dyads with exactly one behavior
+endpoint, so the friendships drop, and `kstar(2)` counts six 2-stars.
+(b) The two ties to smoking form one 2-star, and (c) the three ties to
+drinking form three. (d) Subtracting them leaves $6 - 1 - 3 = 2$, the
+2-stars centered on A and C, the two people who smoke and drink.
+
+![Co-occurrence on the toy network: 2-stars on the person-behavior ties,
+minus those centered on each behavior.](figures/cooccurrence.svg)
 
 The other terms carry over: `nodematch("group")` still counts
 friendships between people of the same gender, `nodefactor()` replaces

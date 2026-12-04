@@ -1,6 +1,6 @@
 # Behaviors as nodes, part 3: behavioral homophily
 George G. Vega Yon
-2026-12-01
+2026-12-03
 
 ## Idea
 
@@ -64,6 +64,22 @@ We count the two-paths with 2-stars. On the network without the
 
 Subtracting the first and third kinds leaves the two-paths. The triangle
 terms are the same as in [part 2](part2.md#building-the-terms).
+
+The figure below shows the steps on the toy network from [part
+2](part2.md#building-the-terms): A, B, and C are all friends, A and C
+smoke and drink, and B only drinks. (a) Without the ties to drinking,
+`kstar(2)` counts eight 2-stars. (b) Three are among people only, and
+(c) one is centered on smoking. That leaves four two-paths ending in
+smoking: B-A-smoking, C-A-smoking, A-C-smoking, and B-C-smoking. (d) The
+friendship A-C, between two smokers, closes a smoking-exposure triangle
+that holds two of them, so we subtract twice the exposure statistic. (e)
+The remaining $8 - 3 - 1 - 2 = 2$ two-paths start at B, the only
+non-smoker, one for each friendship between people who differ on
+smoking, A-B and B-C.
+
+![Smoking non-match on the toy network: 2-stars without the drinking
+ties, minus those among people, those centered on smoking, and two per
+smoking-exposure triangle.](figures/nonmatch.svg)
 
 ``` r
 model3 <- update(

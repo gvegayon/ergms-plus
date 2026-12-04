@@ -1,6 +1,6 @@
 # Behaviors as nodes: a constrained ERGM for smoking and drinking
 George G. Vega Yon
-2026-12-01
+2026-12-03
 
 ## Idea
 
@@ -112,6 +112,20 @@ out-2-stars centered on a person whose two endpoints are the behaviors.
 The `F()` operator evaluates `ostar(2)` on the network that keeps only
 ties pointing to a behavior vertex, which is exactly that count. This is
 the only dyad-dependent behavior term, so the model needs MCMC.
+
+The figure below shows the term on a toy network with three people, A,
+B, and C, whose friendships form the cycle A → B → C → A. A and C smoke
+and drink; B only drinks. (a) The filter `nodeicov("is_behavior")` keeps
+the ties that point to a behavior, so the friendships drop. (b)
+`ostar(2)` counts the 2-stars made of two ties sent by the same vertex.
+Only people send ties, so each one is a person who does both behaviors:
+A and C. Two people who drink form a 2-star centered on `drinking`, but
+it is an in-2-star, so `ostar(2)` ignores it. In the undirected network
+of [part 2](part2.md#building-the-terms), ties have no direction, so
+those 2-stars have to be subtracted.
+
+![Co-occurrence on the toy network: out-2-stars on the ties pointing to
+a behavior.](figures/cooccurrence-directed.svg)
 
 ### Constraint
 

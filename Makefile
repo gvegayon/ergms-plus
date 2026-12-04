@@ -2,6 +2,7 @@
 # the README; `make part1` (or part2, part3, part4, readme) renders one. A
 # document is re-rendered only when its source, helper.R, or _macros.qmd
 # changed. `make pdf` combines the rendered parts into a single PDF.
+# `make figures` redraws the SVG figures of the F() and Sum() terms.
 
 SHARED = helper.R _macros.qmd
 PARTS  = part1.md part2.md part3.md part4.md
@@ -13,9 +14,16 @@ PDF    = behaviors-as-nodes.pdf
 PDF_ENGINE ?= $(shell command -v xelatex || \
   echo $(HOME)/Library/TinyTeX/bin/universal-darwin/xelatex)
 
-.PHONY: all part1 part2 part3 part4 readme pdf clean-fits
+.PHONY: all figures part1 part2 part3 part4 readme pdf clean-fits
 
 all: part1 part2 part3 part4 readme
+
+FIGURES = figures/cooccurrence-directed.svg figures/cooccurrence.svg figures/exposure.svg figures/nonmatch.svg
+
+figures: $(FIGURES)
+
+$(FIGURES): figures/make-figures.R
+	Rscript $<
 
 part1: part1.md
 part2: part2.md
@@ -23,14 +31,14 @@ part3: part3.md
 part4: part4.md
 readme: README.md
 
-part1.md: part1.qmd $(SHARED)
+part1.md: part1.qmd $(SHARED) figures/cooccurrence-directed.svg
 	quarto render $<
 
-part2.md: part2.qmd $(SHARED)
+part2.md: part2.qmd $(SHARED) figures/exposure.svg figures/cooccurrence.svg
 	quarto render $<
 
 # Part 3 loads the fits of parts 1 and 2 from results/.
-part3.md: part3.qmd $(SHARED) part1.md part2.md
+part3.md: part3.qmd $(SHARED) part1.md part2.md figures/nonmatch.svg
 	quarto render $<
 
 # Part 4 loads the fit of part 1 from results/.
