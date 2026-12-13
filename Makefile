@@ -3,6 +3,7 @@
 # document is re-rendered only when its source, helper.R, or _macros.qmd
 # changed. `make pdf` combines the rendered parts into a single PDF.
 # `make figures` redraws the SVG figures of the F() and Sum() terms.
+# `make slides` renders the short presentation (index.qmd) to index.html.
 
 SHARED = helper.R _macros.qmd
 PARTS  = part1.md part2.md part3.md part4.md
@@ -14,7 +15,7 @@ PDF    = behaviors-as-nodes.pdf
 PDF_ENGINE ?= $(shell command -v xelatex || \
   echo $(HOME)/Library/TinyTeX/bin/universal-darwin/xelatex)
 
-.PHONY: all figures part1 part2 part3 part4 readme pdf clean-fits
+.PHONY: all figures part1 part2 part3 part4 readme slides pdf clean-fits
 
 all: part1 part2 part3 part4 readme
 
@@ -24,6 +25,18 @@ figures: $(FIGURES)
 
 $(FIGURES): figures/make-figures.R
 	Rscript $<
+
+SLIDE_FIGURES = figures/slides-attributes.svg figures/slides-nodes.svg
+
+$(SLIDE_FIGURES): figures/make-slide-figures.R
+	Rscript $<
+
+# The slides show the fits of parts 1-3 (results/fit*.rds).
+slides: index.html
+
+index.html: index.qmd style.scss $(SHARED) part1.md part2.md part3.md $(SLIDE_FIGURES) \
+  figures/parts-of-ergm.svg figures/exposure.svg
+	quarto render $<
 
 part1: part1.md
 part2: part2.md

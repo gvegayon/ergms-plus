@@ -1,0 +1,290 @@
+---
+title: 'Behaviors as Nodes'
+subtitle: '<text style="font-size: 120%;">Jointly modeling friendship and behavior with a constrained ERGM</text>'
+author:
+  - '**George G. Vega Yon**'
+aspectratio: 169
+date: today
+html-math-method: mathjax
+format:
+  revealjs:
+    slide-number: true
+    footer: Vega Yon -- Behaviors as nodes -- george.vegayon@utah.edu
+    theme: ["default", "style.scss"]
+    title-slide-attributes:
+      data-background-image: 'https://brand.utah.edu/wp-content/uploads/sites/69/2024/12/2024_ZoomBKG-9.jpg'
+      data-background-opacity: '0.2'
+      data-background-size: 'cover'
+    fig-align: center
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: read-helpers
+#| include: false
+# Same helpers as the four parts: the `setup` section of helper.R loads ergm
+# and defines fit_or_load(). The results come from results/fit2.rds, so
+# render part2.qmd first (`make part2`).
+if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
+```
+
+```{r}
+#| label: setup
+#| include: false
+```
+
+## Exponential Random Graph Models \[ERGMs\]
+
+{{< include _macros.qmd >}}
+
+ERGMs give a parametric distribution for a network $\graph \in \GRAPH$:
+
+$$
+\Pr{\Graph = \graph; \par} = \frac{\exp{\t{\par}\textcolor{green}{\s{\graph}}}}{\textcolor{red}{\normconst{\par}}},
+\qquad
+\textcolor{red}{\normconst{\par}} = \sum_{\graph'\in\GRAPH}\exp{\t{\par}\s{\graph'}}
+$$
+
+::: {.incremental}
+- $\textcolor{green}{\s{\graph}}$, the sufficient statistics, count the features we care about: edges, homophily, triangles, ...
+- $\textcolor{red}{\normconst{\par}}$ sums over every possible network, so we fit with MCMC.
+- Each tie follows a logistic model given the rest of the network:
+
+  $$
+  \text{logit}\, \Prcond{\Graph_{ij} = 1}{\Graph_{-ij}} = \t{\par}\delta_{ij},
+  $$
+
+  where $\delta_{ij}$ is how much $\s{\graph}$ changes when we add the tie $ij$.
+:::
+
+::: notes
+ERGMs model the whole network at once. The statistics s(y) are the motifs we
+care about; theta says how much more (or less) of each we see than by chance.
+:::
+
+## Behaviors as attributes
+
+::: {.columns}
+::: {.column width="55%"}
+![](figures/slides-attributes.svg){width="100%" fig-alt="A friendship network of seven people. Badges next to each person mark whether they smoke or drink."}
+:::
+
+::: {.column width="45%" .incremental}
+- Usually, behaviors are **attributes** of the nodes.
+- We then model either the network given the behaviors (ERGM with covariates) or the behaviors given the network (ALAAM).
+- Modeling both jointly needs a different machinery (*e.g.*, SAOMs, ERNMs).
+:::
+:::
+
+::: {.fragment}
+**Key point:** an ERGM can model *any* set of binary ties, as long as we can
+count the motifs that matter.
+:::
+
+::: notes
+Today the standard split: network conditional on behavior, or behavior
+conditional on the network. What if both were the same kind of object?
+:::
+
+## Behaviors as nodes
+
+::: {.columns}
+::: {.column width="55%"}
+![](figures/slides-nodes.svg){width="100%" fig-alt="The same friendship network, with two extra vertices, smoking and drinking. Each person who smokes or drinks has a tie to the corresponding vertex."}
+:::
+
+::: {.column width="45%" .incremental}
+- Add one **node per behavior**. A tie $i - b$ means that $i$ engages in behavior $b$.
+- The network becomes $\Graph = \lbrace\Yg, \Yb\rbrace$: friendships and behaviors.
+- **One ERGM** for both, restricting the support: no tie between two behaviors (an offset at $-\infty$).
+- Works with the `ergm` R package as is.
+:::
+:::
+
+::: notes
+Nothing new in the estimation: we only add two vertices and forbid the
+smoking-drinking tie. Everything else is a standard ERGM fit with ergm.
+:::
+
+## Operationalizing: peer exposure {.smaller}
+
+::: {.columns}
+::: {.column width="45%"}
+Exposure of $i$ to $b$, the number of friends who do $b$:
+$e_{ib} = \sum_{j} y_{ij} y_{jb}$.
+
+The statistic counts friendships in which both people do $b$, that is,
+**triangles** $\lbrace i, j, b\rbrace$:
+
+$$
+s_b(\graph) = \sum_{i < j} y_{ij}\, y_{ib}\, y_{jb}
+$$
+
+Adding the tie $i - b$ closes $e_{ib}$ triangles, so
+
+$$
+\text{logit}\, P(y_{ib} = 1 \mid y_{-ib}) = \dots + \theta_{\text{exp},b}\, e_{ib}
+$$
+:::
+
+::: {.column width="55%" .fragment}
+![](figures/exposure.svg){width="100%" fig-alt="Three panels on a toy network: (a) dropping the ties to drinking leaves two triangles; (b) one of them is among people only; (c) the difference, one triangle, is the friendship between two smokers."}
+
+With `ergm`: triangles without the drinking ties (a), minus the triangles
+among people (b).
+
+::: {style="font-size: 75%;"}
+```r
+Sum(
+  list(
+    ~F(~triangle, ~nodefactor("type", levels = "drinking") == 0),
+    -1 ~ F(~triangle, ~nodecov("is_behavior") == 0)
+  ),
+  "exposure.smoking"
+)
+```
+:::
+:::
+:::
+
+::: notes
+The exposure term is a triangle that includes a behavior node. ergm has no
+such term, but F() (filter) and Sum() build it from existing ones.
+:::
+
+## Simulation: data generating process
+
+::: {.columns}
+::: {.column width="50%" .incremental}
+- **300 people**, gender drawn at random, plus the two behavior nodes.
+- Undirected network, simulated from the ERGM with `simulate()` and known coefficients.
+- The simulated network: people have about 5 friends; 20% smoke, 34% drink, and 11% do both.
+- Three models, each simulated and refit with `ergm()`: (1) directed, no peer effects, (2) adds **peer exposure** (shown here), and (3) adds behavioral **non-match**.
+:::
+
+::: {.column width="50%"}
+::: {style="font-size: 70%;"}
+| Term | True $\theta$ |
+|:-----|-----:|
+| Edges (friendship density) | -4.6 |
+| Gender homophily | 0.8 |
+| Smoking (prevalence) | 2.6 |
+| Drinking (prevalence) | 3.4 |
+| Female × smoking | -0.8 |
+| Female × drinking | -0.6 |
+| Co-occurrence (smoke and drink) | 1.2 |
+| Exposure: smoking | 0.3 |
+| Exposure: drinking | 0.3 |
+| Constraint: smoking–drinking tie | $-\infty$ |
+:::
+:::
+:::
+
+::: notes
+Exposure at 0.3: each friend who drinks multiplies the odds of drinking by
+about 1.35. Larger values push the model into degeneracy.
+:::
+
+## Results {.smaller}
+
+::: {.columns}
+::: {.column width="62%"}
+::: {style="font-size: 75%;"}
+```{r}
+#| label: results
+# Same table as in the README: models 1-3, grouped by the ties each
+# statistic involves. Loaded from results/ (render parts 1-3 first).
+fits <- lapply(c("fit1", "fit2", "fit3"), fit_or_load)
+
+tab <- texreg::matrixreg(
+  fits,
+  custom.coef.map    = coef_labels,
+  custom.model.names = c("Model 1", "Model 2", "Model 3"),
+  star.symbol        = "\\*",
+  output.type        = "ascii",
+  trim               = TRUE,
+  single.row         = TRUE,
+  include.aic        = FALSE,
+  include.bic        = FALSE,
+  include.loglik     = FALSE
+)
+colnames(tab) <- c("Statistic", tab[1, -1])
+tab <- tab[-1, ]
+
+# Group the statistics by the ties they involve
+groups <- list(
+  "Network"              = c("Edges", "Gender homophily"),
+  "Behavior"             = c(
+    "Smoking", "Drinking", "Female × smoking", "Female × drinking",
+    "Co-occurrence"
+  ),
+  "Network × behavior" = c(
+    "Exposure: smoking", "Exposure: drinking", "Non-match: smoking",
+    "Non-match: drinking"
+  )
+)
+stopifnot(setequal(unlist(groups), tab[, "Statistic"]))
+
+grouped <- do.call(rbind, lapply(names(groups), function(g) {
+  rbind(
+    c(paste0("***", g, "***"), rep("", ncol(tab) - 1)),
+    tab[match(groups[[g]], tab[, "Statistic"]), , drop = FALSE]
+  )
+}))
+
+knitr::kable(grouped, row.names = FALSE, align = "lrrr")
+```
+
+[\*\*\* p < 0.001; \*\* p < 0.01; \* p < 0.05. Each model was fit on its
+own simulated network.]{style="font-size: 80%; color: #666;"}
+:::
+:::
+
+::: {.column width="38%"}
+::: {.incremental style="font-size: 90%;"}
+- **Network** and **behavior** terms alone: two separate models in one.
+- **Network × behavior** terms tie them together: peer exposure is recovered in models 2 and 3.
+- In a cross-section, exposure measures clustering: influence and selection produce the same triangles.
+- Next: longitudinal data and real networks.
+:::
+:::
+:::
+
+::: notes
+Model 2 recovers its true values (all within the 95% CIs). Only the mixed
+terms link friendship and behavior; without them, model 1 splits into two
+independent ERGMs.
+:::
+
+## Acknowledgements
+
+- **Funding:** National Library of Medicine of the National Institutes of
+  Health, Award R21LM015164 (PI: Vega Yon).
+- **Computing:** Center for High Performance Computing, University of Utah.
+- **Thanks** to Carter T. Butts for discussions on this work.
+
+::: {style="font-size: 60%; color: #666; position: absolute; bottom: 60px;"}
+The content is solely the responsibility of the authors and does not
+necessarily represent the official views of the National Institutes of
+Health.
+:::
+
+---
+
+### Thanks!
+
+<div style="text-align: center;">
+  <h2>Behaviors as Nodes</h2>
+  <h3>Jointly modeling friendship and behavior with a constrained ERGM</h3>
+  <p><strong>George G. Vega Yon</strong></p>
+</div>
+
+::: {style="text-align: center;"}
+**george.vegayon\@utah.edu**
+
+[**https://ggvy.cl**](https://ggvy.cl){target="_blank"}
+:::

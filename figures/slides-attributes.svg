@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="320" viewBox="0 0 540 320" font-family="Helvetica, Arial, sans-serif">
+<line x1="70" y1="60" x2="170" y2="35" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="70" y1="60" x2="130" y2="130" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="170" y1="35" x2="130" y2="130" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="130" y1="130" x2="250" y2="95" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="170" y1="35" x2="250" y2="95" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="250" y1="95" x2="340" y2="45" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="250" y1="95" x2="380" y2="140" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="340" y1="45" x2="380" y2="140" stroke="#9aa3aa" stroke-width="2.5"/>
+<line x1="380" y1="140" x2="470" y2="85" stroke="#9aa3aa" stroke-width="2.5"/>
+<circle cx="70" cy="60" r="17" fill="#5b6770"/>
+<text x="70" y="66" font-size="16" fill="white" text-anchor="middle" font-weight="bold">A</text>
+<circle cx="86" cy="46" r="7" fill="#d9822b" stroke="white" stroke-width="2"/>
+<circle cx="86" cy="74" r="7" fill="#7a5cc2" stroke="white" stroke-width="2"/>
+<circle cx="170" cy="35" r="17" fill="#5b6770"/>
+<text x="170" y="41" font-size="16" fill="white" text-anchor="middle" font-weight="bold">B</text>
+<circle cx="186" cy="49" r="7" fill="#7a5cc2" stroke="white" stroke-width="2"/>
+<circle cx="130" cy="130" r="17" fill="#5b6770"/>
+<text x="130" y="136" font-size="16" fill="white" text-anchor="middle" font-weight="bold">C</text>
+<circle cx="146" cy="116" r="7" fill="#d9822b" stroke="white" stroke-width="2"/>
+<circle cx="146" cy="144" r="7" fill="#7a5cc2" stroke="white" stroke-width="2"/>
+<circle cx="250" cy="95" r="17" fill="#5b6770"/>
+<text x="250" y="101" font-size="16" fill="white" text-anchor="middle" font-weight="bold">D</text>
+<circle cx="340" cy="45" r="17" fill="#5b6770"/>
+<text x="340" y="51" font-size="16" fill="white" text-anchor="middle" font-weight="bold">E</text>
+<circle cx="356" cy="31" r="7" fill="#d9822b" stroke="white" stroke-width="2"/>
+<circle cx="380" cy="140" r="17" fill="#5b6770"/>
+<text x="380" y="146" font-size="16" fill="white" text-anchor="middle" font-weight="bold">F</text>
+<circle cx="396" cy="154" r="7" fill="#7a5cc2" stroke="white" stroke-width="2"/>
+<circle cx="470" cy="85" r="17" fill="#5b6770"/>
+<text x="470" y="91" font-size="16" fill="white" text-anchor="middle" font-weight="bold">G</text>
+<circle cx="30" cy="250" r="7" fill="#d9822b"/>
+<text x="44" y="256" font-size="16" fill="#33404a">smokes</text>
+<circle cx="30" cy="280" r="7" fill="#7a5cc2"/>
+<text x="44" y="286" font-size="16" fill="#33404a">drinks</text>
+</svg>
