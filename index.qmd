@@ -37,77 +37,84 @@ if (interactive()) source("helper.R") else knitr::read_chunk("helper.R")
 #| include: false
 ```
 
-## Exponential Random Graph Models \[ERGMs\]
+```{r}
+#| label: results-table
+#| include: false
+# Same table as in the README, grouped by the ties each statistic involves.
+# Loaded from results/ (render parts 1-3 first).
+fits <- lapply(c("fit1", "fit2", "fit3"), fit_or_load)
 
-{{< include _macros.qmd >}}
+results_table <- function(fits, model_names) {
+  tab <- texreg::matrixreg(
+    fits,
+    custom.coef.map    = coef_labels,
+    custom.model.names = model_names,
+    star.symbol        = "\\*",
+    output.type        = "ascii",
+    trim               = TRUE,
+    single.row         = TRUE,
+    include.aic        = FALSE,
+    include.bic        = FALSE,
+    include.loglik     = FALSE
+  )
+  colnames(tab) <- c("Statistic", tab[1, -1])
+  tab <- tab[-1, , drop = FALSE]
 
-ERGMs give a parametric distribution for a network $\graph \in \GRAPH$:
+  groups <- list(
+    "Network"            = c("Edges", "Gender homophily"),
+    "Behavior"           = c(
+      "Smoking", "Drinking", "Female × smoking", "Female × drinking",
+      "Co-occurrence"
+    ),
+    "Network × behavior" = c(
+      "Exposure: smoking", "Exposure: drinking", "Non-match: smoking",
+      "Non-match: drinking"
+    )
+  )
+  stopifnot(all(tab[, "Statistic"] %in% unlist(groups)))
 
-$$
-\Pr{\Graph = \graph; \par} = \frac{\exp{\t{\par}\textcolor{green}{\s{\graph}}}}{\textcolor{red}{\normconst{\par}}},
-\qquad
-\textcolor{red}{\normconst{\par}} = \sum_{\graph'\in\GRAPH}\exp{\t{\par}\s{\graph'}}
-$$
+  # Keep only the statistics in the table, dropping empty groups
+  groups <- lapply(groups, intersect, tab[, "Statistic"])
+  groups <- groups[lengths(groups) > 0]
 
-::: {.incremental}
-- $\textcolor{green}{\s{\graph}}$, the sufficient statistics, count the features we care about: edges, homophily, triangles, ...
-- $\textcolor{red}{\normconst{\par}}$ sums over every possible network, so we fit with MCMC.
-- Each tie follows a logistic model given the rest of the network:
+  grouped <- do.call(rbind, lapply(names(groups), function(g) {
+    rbind(
+      c(paste0("***", g, "***"), rep("", ncol(tab) - 1)),
+      tab[match(groups[[g]], tab[, "Statistic"]), , drop = FALSE]
+    )
+  }))
 
-  $$
-  \text{logit}\, \Prcond{\Graph_{ij} = 1}{\Graph_{-ij}} = \t{\par}\delta_{ij},
-  $$
-
-  where $\delta_{ij}$ is how much $\s{\graph}$ changes when we add the tie $ij$.
-:::
-
-::: notes
-ERGMs model the whole network at once. The statistics s(y) are the motifs we
-care about; theta says how much more (or less) of each we see than by chance.
-:::
-
-## Behaviors as attributes
-
-::: {.columns}
-::: {.column width="55%"}
-![](figures/slides-attributes.svg){width="100%" fig-alt="A friendship network of seven people. Badges next to each person mark whether they smoke or drink."}
-:::
-
-::: {.column width="45%" .incremental}
-- Usually, behaviors are **attributes** of the nodes.
-- We then model either the network given the behaviors (ERGM with covariates) or the behaviors given the network (ALAAM).
-- Modeling both jointly needs a different machinery (*e.g.*, SAOMs, ERNMs).
-:::
-:::
-
-::: {.fragment}
-**Key point:** an ERGM can model *any* set of binary ties, as long as we can
-count the motifs that matter.
-:::
-
-::: notes
-Today the standard split: network conditional on behavior, or behavior
-conditional on the network. What if both were the same kind of object?
-:::
+  knitr::kable(
+    grouped,
+    row.names = FALSE,
+    align     = paste0("l", strrep("r", ncol(tab) - 1))
+  )
+}
+```
 
 ## Behaviors as nodes
 
+{{< include _macros.qmd >}}
+
 ::: {.columns}
-::: {.column width="55%"}
-![](figures/slides-nodes.svg){width="100%" fig-alt="The same friendship network, with two extra vertices, smoking and drinking. Each person who smokes or drinks has a tie to the corresponding vertex."}
+::: {.column width="50%"}
+![Behaviors as attributes](figures/slides-attributes.svg){width="100%" fig-alt="A friendship network of seven people. Badges next to each person mark whether they smoke or drink."}
 :::
 
-::: {.column width="45%" .incremental}
-- Add one **node per behavior**. A tie $i - b$ means that $i$ engages in behavior $b$.
-- The network becomes $\Graph = \lbrace\Yg, \Yb\rbrace$: friendships and behaviors.
+::: {.column width="50%"}
+![Behaviors as nodes](figures/slides-nodes.svg){width="100%" fig-alt="The same friendship network, with two extra vertices, smoking and drinking. Each person who smokes or drinks has a tie to the corresponding vertex."}
+:::
+:::
+
+- Usually, behaviors are **attributes**: we model the network given behavior (ERGM) or behavior given the network (ALAAM); joint models need SAOMs or ERNMs.
+- Instead, add one **node per behavior**: a tie $i - b$ means that $i$ engages in $b$, so $\Graph = \lbrace\Yg, \Yb\rbrace$.
 - **One ERGM** for both, restricting the support: no tie between two behaviors (an offset at $-\infty$).
 - Works with the `ergm` R package as is.
-:::
-:::
 
 ::: notes
-Nothing new in the estimation: we only add two vertices and forbid the
-smoking-drinking tie. Everything else is a standard ERGM fit with ergm.
+Today the standard split: network conditional on behavior, or behavior
+conditional on the network. Here both are ties in one network. Nothing new in
+the estimation: we only add two vertices and forbid the smoking-drinking tie.
 :::
 
 ## Operationalizing: peer exposure {.smaller}
@@ -131,7 +138,7 @@ $$
 $$
 :::
 
-::: {.column width="55%" .fragment}
+::: {.column width="55%"}
 ![](figures/exposure.svg){width="100%" fig-alt="Three panels on a toy network: (a) dropping the ties to drinking leaves two triangles; (b) one of them is among people only; (c) the difference, one triangle, is the friendship between two smokers."}
 
 With `ergm`: triangles without the drinking ties (a), minus the triangles
@@ -159,7 +166,7 @@ such term, but F() (filter) and Sum() build it from existing ones.
 ## Simulation: data generating process
 
 ::: {.columns}
-::: {.column width="50%" .incremental}
+::: {.column width="50%"}
 - **300 people**, gender drawn at random, plus the two behavior nodes.
 - Undirected network, simulated from the ERGM with `simulate()` and known coefficients.
 - The simulated network: people have about 5 friends; 20% smoke, 34% drink, and 11% do both.
@@ -191,86 +198,23 @@ about 1.35. Larger values push the model into degeneracy.
 
 ## Results {.smaller}
 
-::: {.columns}
-::: {.column width="62%"}
 ::: {style="font-size: 75%;"}
 ```{r}
-#| label: results
-# Same table as in the README: models 1-3, grouped by the ties each
-# statistic involves. Loaded from results/ (render parts 1-3 first).
-fits <- lapply(c("fit1", "fit2", "fit3"), fit_or_load)
-
-tab <- texreg::matrixreg(
-  fits,
-  custom.coef.map    = coef_labels,
-  custom.model.names = c("Model 1", "Model 2", "Model 3"),
-  star.symbol        = "\\*",
-  output.type        = "ascii",
-  trim               = TRUE,
-  single.row         = TRUE,
-  include.aic        = FALSE,
-  include.bic        = FALSE,
-  include.loglik     = FALSE
-)
-colnames(tab) <- c("Statistic", tab[1, -1])
-tab <- tab[-1, ]
-
-# Group the statistics by the ties they involve
-groups <- list(
-  "Network"              = c("Edges", "Gender homophily"),
-  "Behavior"             = c(
-    "Smoking", "Drinking", "Female × smoking", "Female × drinking",
-    "Co-occurrence"
-  ),
-  "Network × behavior" = c(
-    "Exposure: smoking", "Exposure: drinking", "Non-match: smoking",
-    "Non-match: drinking"
-  )
-)
-stopifnot(setequal(unlist(groups), tab[, "Statistic"]))
-
-grouped <- do.call(rbind, lapply(names(groups), function(g) {
-  rbind(
-    c(paste0("***", g, "***"), rep("", ncol(tab) - 1)),
-    tab[match(groups[[g]], tab[, "Statistic"]), , drop = FALSE]
-  )
-}))
-
-knitr::kable(grouped, row.names = FALSE, align = "lrrr")
+#| label: results-model3
+results_table(fits[3], "Model 3")
 ```
 
-[\*\*\* p < 0.001; \*\* p < 0.01; \* p < 0.05. Each model was fit on its
-own simulated network.]{style="font-size: 80%; color: #666;"}
-:::
+[\*\*\* p < 0.001; \*\* p < 0.01; \* p < 0.05. Full table, with models 1
+and 2, in the appendix.]{style="font-size: 80%; color: #666;"}
 :::
 
-::: {.column width="38%"}
-::: {.incremental style="font-size: 90%;"}
-- **Network** and **behavior** terms alone: two separate models in one.
-- **Network × behavior** terms tie them together: peer exposure is recovered in models 2 and 3.
-- In a cross-section, exposure measures clustering: influence and selection produce the same triangles.
+- **Network** and **behavior** terms alone: two separate models in one; **network × behavior** terms tie them together.
+- Peer exposure is recovered. In a cross-section, though, exposure measures clustering: influence and selection produce the same triangles.
 - Next: longitudinal data and real networks.
-:::
-:::
-:::
 
 ::: notes
-Model 2 recovers its true values (all within the 95% CIs). Only the mixed
-terms link friendship and behavior; without them, model 1 splits into two
-independent ERGMs.
-:::
-
-## Acknowledgements
-
-- **Funding:** National Library of Medicine of the National Institutes of
-  Health, Award R21LM015164 (PI: Vega Yon).
-- **Computing:** Center for High Performance Computing, University of Utah.
-- **Thanks** to Carter T. Butts for discussions on this work.
-
-::: {style="font-size: 60%; color: #666; position: absolute; bottom: 60px;"}
-The content is solely the responsibility of the authors and does not
-necessarily represent the official views of the National Institutes of
-Health.
+Only the mixed terms link friendship and behavior; without them, the model
+splits into two independent ERGMs.
 :::
 
 ---
@@ -287,4 +231,60 @@ Health.
 **george.vegayon\@utah.edu**
 
 [**https://ggvy.cl**](https://ggvy.cl){target="_blank"}
+:::
+
+# Appendix {visibility="uncounted"}
+
+## Exponential Random Graph Models \[ERGMs\] {visibility="uncounted"}
+
+ERGMs give a parametric distribution for a network $\graph \in \GRAPH$:
+
+$$
+\Pr{\Graph = \graph; \par} = \frac{\exp{\t{\par}\textcolor{green}{\s{\graph}}}}{\textcolor{red}{\normconst{\par}}},
+\qquad
+\textcolor{red}{\normconst{\par}} = \sum_{\graph'\in\GRAPH}\exp{\t{\par}\s{\graph'}}
+$$
+
+- $\textcolor{green}{\s{\graph}}$, the sufficient statistics, count the features we care about: edges, homophily, triangles, ...
+- $\textcolor{red}{\normconst{\par}}$ sums over every possible network, so we fit with MCMC.
+- Each tie follows a logistic model given the rest of the network:
+
+  $$
+  \text{logit}\, \Prcond{\Graph_{ij} = 1}{\Graph_{-ij}} = \t{\par}\delta_{ij},
+  $$
+
+  where $\delta_{ij}$ is how much $\s{\graph}$ changes when we add the tie $ij$.
+
+::: notes
+ERGMs model the whole network at once. The statistics s(y) are the motifs we
+care about; theta says how much more (or less) of each we see than by chance.
+:::
+
+## Results: all models {.smaller visibility="uncounted"}
+
+::: {style="font-size: 75%;"}
+```{r}
+#| label: results-all
+results_table(fits, c("Model 1", "Model 2", "Model 3"))
+```
+
+[\*\*\* p < 0.001; \*\* p < 0.01; \* p < 0.05. Each model was fit on its
+own simulated network.]{style="font-size: 80%; color: #666;"}
+:::
+
+::: notes
+Model 2 recovers its true values (all within the 95% CIs).
+:::
+
+## Acknowledgements {visibility="uncounted"}
+
+- **Funding:** National Library of Medicine of the National Institutes of
+  Health, Award R21LM015164 (PI: Vega Yon).
+- **Computing:** Center for High Performance Computing, University of Utah.
+- **Thanks** to Carter T. Butts for discussions on this work.
+
+::: {style="font-size: 60%; color: #666; position: absolute; bottom: 60px;"}
+The content is solely the responsibility of the authors and does not
+necessarily represent the official views of the National Institutes of
+Health.
 :::
